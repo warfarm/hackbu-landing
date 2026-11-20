@@ -4,15 +4,11 @@ import { SiteFooter } from '../components/SiteFooter'
 import { SnowdriftDivider } from '../components/SnowdriftDivider'
 import { SPONSORS_PATH } from '../lib/links'
 import { SponsorsComingSoonSection } from './SponsorsComingSoonSection'
-import { WhySponsorSection } from './WhySponsorSection'
-import { SponsorshipTiersSection } from './SponsorshipTiersSection'
 import { SponsorsContactSection } from './SponsorsContactSection'
 
 /**
  * Sponsors page:
  * - Coming soon section for sponsors not yet acquired
- * - Reasons why organizations should sponsor HackBU
- * - Sponsorship tiers chart matching the HackBU 2027 sponsorship packet
  * - Contact information
  *
  * One `<LazyMotion features={domAnimation} strict>` around the whole tree, for
@@ -38,12 +34,6 @@ export function SponsorsPage() {
           <SponsorsComingSoonSection />
 
           <SnowdriftDivider variant="drift-a" />
-          <WhySponsorSection />
-
-          <SnowdriftDivider variant="drift-b" />
-          <SponsorshipTiersSection />
-
-          <SnowdriftDivider variant="drift-c" />
           <SponsorsContactSection />
         </main>
 
