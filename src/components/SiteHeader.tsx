@@ -4,6 +4,7 @@ import { Wordmark } from './Wordmark'
 import { ExternalLink, LINK_ON_CLOUD } from './ExternalLink'
 import { TOGGLE_ON_CLOUD } from './controls'
 import { ButtonLink } from './ButtonLink'
+import { MlhTrustBadge } from './MlhTrustBadge'
 import { DISCORD_URL, NAV_LINKS } from '../lib/links'
 
 /**
@@ -68,81 +69,84 @@ export function SiteHeader({
   }, [menuOpen])
 
   return (
-    <header
-      className={`border-frost bg-cloud fixed inset-x-0 top-0 z-50 border-b ${
-        intro ? 'animate-intro-bar motion-reduce:animate-none' : ''
-      }`}
-    >
-      <Container className="flex h-16 items-center justify-between sm:h-20">
-        <a
-          href={homeHref}
-          className="focus-visible:outline-pine rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4"
-        >
-          <Wordmark className="text-2xl sm:text-3xl" />
-        </a>
-
-        <nav aria-label="Primary" className="hidden items-center gap-5 lg:flex">
-          {NAV_LINKS.map((link) => (
-            <NavItem
-              key={link.label}
-              href={link.href}
-              current={link.href === currentHref}
-              className={NAV_LINK_CLASSES}
-            >
-              {link.label}
-            </NavItem>
-          ))}
-          <ButtonLink href={DISCORD_URL} size="sm">
-            Discord
-          </ButtonLink>
-        </nav>
-
-        <button
-          ref={toggleRef}
-          type="button"
-          aria-expanded={menuOpen}
-          aria-controls="primary-menu"
-          onClick={() => setMenuOpen((open) => !open)}
-          className={`${TOGGLE_ON_CLOUD} -mr-2 inline-flex items-center justify-center rounded-full p-2 lg:hidden`}
-        >
-          <span className="sr-only">
-            {menuOpen ? 'Close menu' : 'Open menu'}
-          </span>
-          <MenuGlyph open={menuOpen} />
-        </button>
-      </Container>
-
-      {/* Stays mounted so aria-controls always points at a real element. */}
-      <div
-        id="primary-menu"
-        hidden={!menuOpen}
-        className="border-frost bg-cloud border-t lg:hidden"
+    <>
+      <header
+        className={`border-frost bg-cloud fixed inset-x-0 top-0 z-50 border-b pr-[calc(clamp(60px,10vw,100px)+16px)] sm:pr-[150px] ${
+          intro ? 'animate-intro-bar motion-reduce:animate-none' : ''
+        }`}
       >
-        <Container className="py-4">
-          <nav aria-label="Primary — compact" className="flex flex-col gap-1">
+        <Container className="flex h-16 items-center justify-between sm:h-20">
+          <a
+            href={homeHref}
+            className="focus-visible:outline-pine rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4"
+          >
+            <Wordmark className="text-2xl sm:text-3xl" />
+          </a>
+
+          <nav aria-label="Primary" className="hidden items-center gap-5 lg:flex">
             {NAV_LINKS.map((link) => (
               <NavItem
                 key={link.label}
                 href={link.href}
                 current={link.href === currentHref}
-                className={`${NAV_LINK_CLASSES} rounded-lg px-2 py-3`}
-                onClick={() => setMenuOpen(false)}
+                className={NAV_LINK_CLASSES}
               >
                 {link.label}
               </NavItem>
             ))}
-            <ButtonLink
-              href={DISCORD_URL}
-              size="md"
-              className="mt-3"
-              onClick={() => setMenuOpen(false)}
-            >
-              Join the Discord
+            <ButtonLink href={DISCORD_URL} size="sm">
+              Discord
             </ButtonLink>
           </nav>
+
+          <button
+            ref={toggleRef}
+            type="button"
+            aria-expanded={menuOpen}
+            aria-controls="primary-menu"
+            onClick={() => setMenuOpen((open) => !open)}
+            className={`${TOGGLE_ON_CLOUD} -mr-2 inline-flex items-center justify-center rounded-full p-2 lg:hidden`}
+          >
+            <span className="sr-only">
+              {menuOpen ? 'Close menu' : 'Open menu'}
+            </span>
+            <MenuGlyph open={menuOpen} />
+          </button>
         </Container>
-      </div>
-    </header>
+
+        {/* Stays mounted so aria-controls always points at a real element. */}
+        <div
+          id="primary-menu"
+          hidden={!menuOpen}
+          className="border-frost bg-cloud border-t lg:hidden"
+        >
+          <Container className="py-4">
+            <nav aria-label="Primary — compact" className="flex flex-col gap-1">
+              {NAV_LINKS.map((link) => (
+                <NavItem
+                  key={link.label}
+                  href={link.href}
+                  current={link.href === currentHref}
+                  className={`${NAV_LINK_CLASSES} rounded-lg px-2 py-3`}
+                  onClick={() => setMenuOpen(false)}
+                >
+                  {link.label}
+                </NavItem>
+              ))}
+              <ButtonLink
+                href={DISCORD_URL}
+                size="md"
+                className="mt-3"
+                onClick={() => setMenuOpen(false)}
+              >
+                Join the Discord
+              </ButtonLink>
+            </nav>
+          </Container>
+        </div>
+      </header>
+      <MlhTrustBadge />
+    </>
   )
 }
 
