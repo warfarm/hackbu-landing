@@ -12,11 +12,11 @@ The landing page runs, top to bottom (see the doc comment in `src/App.tsx`):
    dates, the venue, a countdown and a Register link (`Hero.tsx`).
 2. **Sponsors** — 2027 sponsors are not confirmed yet, so it says "Coming soon" and points
    companies at the Sponsors page (`SponsorsPreviewSection.tsx`).
-3. **Prize tracks** — last year's five tracks as a wall of 3D ice blocks laid in igloo courses,
-   each track's icon, number and name etched into its face (`src/three/iceWall.ts`);
-   choosing a block brings it out in front of the wall, lit from inside, dims the rest, and shows the track in full beside the
-   wall (`PrizeTracksSection.tsx`). The blocks' buttons stay the controls; without WebGL they
-   are CSS ice instead.
+3. **Prize tracks** — last year's five tracks as one cube of 3D ice each, floating above its
+   button with the track's icon frozen inside (`src/three/prizeCubes.ts`); choosing a cube
+   lifts it toward the viewer, lit from inside, dims the rest, and shows the track in full
+   beside the row (`PrizeTracksSection.tsx`). The buttons stay the controls; without WebGL
+   they are CSS ice instead.
 4. **Registration** — the main Register button, and a link to My Application for people
    who have already applied (`RegisterSection.tsx`).
 5. **FAQ** — hackathon questions as disclosures, beside an embedded Google Map of the
@@ -428,8 +428,10 @@ src/
   three/                     the 3D scenes
     SnowCanvas.tsx           the React frame: lazy-loads the scene, runs the frame loop
     snowScene.ts             the three.js scenes — the hero, and the two ice blocks
-    IceWallCanvas.tsx        the prize wall's frame: lazy-loads the wall, keeps it on the buttons
-    iceWall.ts               the prize wall's 3D ice blocks, each track etched into its face
+    ice.ts                   the one recipe for a block of ice: chipped geometry and grain
+    noise.ts                 the seeded PRNG and value noise the ice scenes share
+    PrizeCubesCanvas.tsx     the prize row's frame: lazy-loads the cubes, keeps them on the buttons
+    prizeCubes.ts            one ice cube per prize track, its icon frozen inside
     palette.ts               reads the --snow-* palette both frames hand to three.js
   about/                     the About us page at /about
     main.tsx, AboutPage.tsx, PhotoCarousel.tsx, OrganizersSection.tsx

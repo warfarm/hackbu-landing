@@ -778,56 +778,72 @@
 }
 
 /* ========================================================================== */
-/* BEGIN prize-tracks ice wall (src/components/sections/PrizeTracksSection.tsx) */
+/* BEGIN prize-tracks ice cubes (src/components/sections/PrizeTracksSection.tsx) */
 /* ========================================================================== */
 /*
- * The prize tracks as a wall of ice blocks. The component's doc comment
- * explains the behaviour; this block is the masonry and the ice.
+ * The prize tracks as one cube of ice per track. The component's doc comment
+ * explains the behaviour; this block is the row and the CSS fallback ice.
  *
- *   .ice-wall     the wall and the dome surveyed over it (`.ice-dome`, a
- *                 dashed arc that shows in the corners the top course leaves).
- *   .ice-courses  the tab list. Six columns from `sm`: the bottom course's
- *                 three blocks span two each, the top course's two start one
- *                 column in, so each bridges a joint below. One column on
- *                 phones, the blocks staggered left and right instead.
- *   .ice-brick    one block. Every colour is a palette token: `cloud` and
- *                 `frost` for the body, `horizon` for the depth glowing up
+ *   .ice-cubes    the ring's box, and the box the 3D scene draws in.
+ *   .ice-courses  the tab list: the stage the buttons are placed on. It is
+ *                 `position: absolute; inset: 0` in `.ice-cubes`, so it is the
+ *                 same rectangle the scene's canvas is — which is what lets a
+ *                 placement the scene computes in canvas pixels become a
+ *                 transform on a button.
+ *   .ice-brick    one cube's button. Every colour is a palette token: `cloud`
+ *                 and `frost` for the body, `horizon` for the depth glowing up
  *                 from its foot, `haze` for the shaded bevel. `ink` text keeps
  *                 at least 5:1 on the deepest part of it (`horizon`).
+ *
+ * The squares are the point: a button's height is tied to its width with
+ * `aspect-ratio`, so the CSS fallback is as cube-like as the 3D scene.
+ *
+ * **Two placements, one box.** Without WebGL the five buttons are laid out here
+ * as a horizontal ring in CSS: the near side low and large, the far side high
+ * and small, which is the 3D ring's shape and sense, frozen. With WebGL the
+ * scene projects its turning ring every frame and writes each button's position
+ * as a transform (`PrizeCubesCanvas.tsx`); `.ice-cubes[data-3d]` then clears
+ * these offsets, so the only thing positioning a button is the scene.
  */
-.ice-wall {
+.ice-cubes {
   position: relative;
-  padding-top: 3rem;
-}
-
-.ice-dome {
-  position: absolute;
-  inset: 0 0 1.5rem;
   width: 100%;
-  height: calc(100% - 1.5rem);
-  pointer-events: none;
-  fill: none;
-  stroke: color-mix(in srgb, var(--color-ink) 40%, transparent);
-  stroke-width: 1;
-  stroke-dasharray: 4 6;
+  max-width: 34rem;
+  aspect-ratio: 4 / 3;
+  margin-inline: auto;
 }
 
-.ice-dome path {
-  vector-effect: non-scaling-stroke;
-}
-
+/*
+ * The stage the buttons are placed on, and — because the scene's canvas is
+ * `inset-0` in the same box — exactly the rectangle the scene projects into.
+ * That is what lets a placement the scene computes in canvas pixels be written
+ * straight onto a button as a transform.
+ */
 .ice-courses {
-  position: relative;
-  display: grid;
-  gap: 0.5rem;
+  position: absolute;
+  inset: 0;
+  z-index: 1;
 }
 
 .ice-brick {
-  position: relative;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  /*
+   * 22% of the box. The ring's radius is 27% of the box's width, so neighbours'
+   * centres are 0.32 of the width apart; a 22% cube's diagonal is 0.31, which
+   * clears that.
+   */
+  width: 22%;
+  /* Half its own width, both directions: percentage margins resolve against
+   * the container's width, so this centres the button on its slot without a
+   * transform. */
+  margin-left: -11%;
+  margin-top: -11%;
   display: flex;
   flex-direction: column;
-  min-height: 9rem;
-  padding: 1rem 1.125rem 1.125rem;
+  aspect-ratio: 1;
+  padding: 0.875rem 1rem 1rem;
   background:
     /* sheen across the top-left face */
     linear-gradient(
@@ -867,7 +883,7 @@
   outline-offset: 3px;
 }
 
-/* The chosen block: an ink rim inside the bevel. */
+/* The chosen cube: an ink rim inside the bevel. */
 .ice-brick[data-chosen] {
   box-shadow:
     inset 0 0 0 2px var(--color-ink),
@@ -876,38 +892,15 @@
 }
 
 /*
- * Hover lifts the block 3px; this strip under it keeps the pointer over the
- * block while it is up, so a pointer resting on its bottom edge cannot make
- * it bob up and down.
+ * Hover lifts the cube 3px; this strip under it keeps the pointer over the
+ * cube while it is up, so a pointer resting on its bottom edge cannot make it
+ * bob up and down.
  */
 .ice-brick::after {
   content: '';
   position: absolute;
   inset: 100% 0 auto;
   height: 7px;
-}
-
-/* Snow lying on the top course. */
-.ice-brick[data-course='top']::before {
-  content: '';
-  position: absolute;
-  top: -5px;
-  left: 6%;
-  right: 14%;
-  height: 9px;
-  background: var(--color-cloud);
-  clip-path: polygon(
-    0 100%,
-    4% 45%,
-    14% 20%,
-    30% 35%,
-    46% 0,
-    63% 30%,
-    80% 10%,
-    94% 50%,
-    100% 100%
-  );
-  pointer-events: none;
 }
 
 /* Cut ice: chamfered corners where the browser can draw them. */
@@ -919,16 +912,12 @@
 }
 
 /*
- * The 3D wall (src/three/iceWall.ts) is drawing: it paints the ice, so the
- * buttons drop their own and keep only their job — the click target, the
+ * The 3D cubes (src/three/prizeCubes.ts) are drawing: they paint the ice, so
+ * the buttons drop their own and keep only their job — the click target, the
  * focus ring and the text a screen reader reads (made transparent, not
- * removed). The courses sit above the canvas so the buttons stay on top.
+ * removed). The row sits above the canvas so the buttons stay on top.
  */
-.ice-courses {
-  z-index: 1;
-}
-
-.ice-wall[data-3d] .ice-brick {
+.ice-cubes[data-3d] .ice-brick {
   background: none;
   box-shadow: none;
   color: transparent;
@@ -936,63 +925,112 @@
   transition: none;
 }
 
-.ice-wall[data-3d] .ice-brick::before,
-.ice-wall[data-3d] .ice-brick svg {
+.ice-cubes[data-3d] .ice-brick svg {
   visibility: hidden;
 }
 
-/* The dome arc goes behind the 3D blocks, not across them. */
-.ice-wall[data-3d] .ice-dome {
-  z-index: -1;
+/*
+ * The fallback ring, drawn in CSS: the same horizontal orbit the 3D scene
+ * renders, frozen. The first cube is at the front (nearest, largest), the next
+ * two swing right and away, then left and back toward the viewer — so the
+ * clockwise sense reads even without the motion. Sizes are the perspective:
+ * nearer is bigger.
+ */
+.ice-brick:nth-child(1) {
+  left: 34%;
+  top: 72%;
+  width: 26%;
+  margin-left: -13%;
+  margin-top: -13%;
+  z-index: 3;
+}
+.ice-brick:nth-child(2) {
+  left: 63%;
+  top: 64%;
+  width: 22%;
+  margin-left: -11%;
+  margin-top: -11%;
+  z-index: 2;
+}
+.ice-brick:nth-child(3) {
+  left: 80%;
+  top: 44%;
+  width: 18%;
+  margin-left: -9%;
+  margin-top: -9%;
+  z-index: 1;
+}
+.ice-brick:nth-child(4) {
+  left: 34%;
+  top: 30%;
+  width: 18%;
+  margin-left: -9%;
+  margin-top: -9%;
+  z-index: 1;
+}
+.ice-brick:nth-child(5) {
+  left: 14%;
+  top: 52%;
+  width: 22%;
+  margin-left: -11%;
+  margin-top: -11%;
+  z-index: 2;
 }
 
-/* Phones: one staggered column, short blocks, no dome (it would only cut
-   through the gaps between them). */
+/*
+ * The chosen cube is at the middle of the ring — the front, nearest point —
+ * larger than any cube on the orbit. The ring's own slots stay put, so nothing
+ * reflows: the button is only moved.
+ */
+.ice-brick[data-chosen] {
+  left: 50%;
+  top: 62%;
+  width: 27%;
+  margin-left: -13.5%;
+  margin-top: -13.5%;
+  z-index: 4;
+}
+
+/*
+ * With the 3D ring drawing, the scene positions every button itself, as a
+ * transform per frame. Clear the CSS offsets so nothing is applied twice, and
+ * hand the hover lift to the scene (which lifts the chosen cube) — a transform
+ * here would fight the one the scene writes.
+ */
+.ice-cubes[data-3d] .ice-brick,
+.ice-cubes[data-3d] .ice-brick[data-chosen] {
+  left: 0;
+  top: 0;
+  margin: 0;
+  transform-origin: 50% 50%;
+  will-change: transform;
+}
+
+.ice-cubes[data-3d] .ice-brick {
+  /* The scene's projection sets each cube's apparent size, which the button
+     takes as a scale; these widths only have to agree with each other. */
+  width: 7.5rem;
+}
+
+/* Phones: a tighter ring, and room for the description below it. */
 @media (width < 40rem) {
-  .ice-wall {
-    padding-top: 0.5rem;
-  }
-  .ice-dome {
-    display: none;
+  .ice-cubes {
+    max-width: 24rem;
   }
   .ice-brick {
-    min-height: 6rem;
+    padding: 0.625rem 0.75rem 0.75rem;
   }
-  .ice-brick:nth-child(odd) {
-    margin-right: 1.5rem;
-  }
-  .ice-brick:nth-child(even) {
-    margin-left: 1.5rem;
-  }
-}
-
-@media (width >= 40rem) {
-  .ice-courses {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
-  .ice-brick:nth-child(1) {
-    grid-area: 1 / 2 / 2 / 4;
-  }
-  .ice-brick:nth-child(2) {
-    grid-area: 1 / 4 / 2 / 6;
-  }
-  .ice-brick:nth-child(3) {
-    grid-area: 2 / 1 / 3 / 3;
-  }
-  .ice-brick:nth-child(4) {
-    grid-area: 2 / 3 / 3 / 5;
-  }
-  .ice-brick:nth-child(5) {
-    grid-area: 2 / 5 / 3 / 7;
+  .ice-cubes[data-3d] .ice-brick {
+    width: 5.5rem;
   }
 }
 
 /*
- * Forced colours drop the gradients and the inset rim: give every block an
+ * Forced colours drop the gradients and the inset rim: give every cube an
  * edge, and the chosen one a heavy one.
  */
 @media (forced-colors: active) {
-  /* The blocks are buttons, so their forced colours are the button pair. */
+  /* The cubes are buttons, so their forced colours are the button pair. */
   .ice-brick {
     border: 1px solid ButtonText;
   }
@@ -1006,21 +1044,15 @@
   .ice-brick svg {
     color: ButtonText;
   }
-  /* Décor that turns into noise once its colours are forced: the snow caps
-     would cut the top edges, and the dome would show through the blocks. */
-  .ice-brick[data-course='top']::before,
-  .ice-dome {
-    display: none;
-  }
-  /* The 3D wall's ice would go unseen behind forced colours: keep the
+  /* The 3D cubes' ice would go unseen behind forced colours: keep the
      buttons' own edges and text instead. */
   .ice-canvas {
     display: none;
   }
-  .ice-wall[data-3d] .ice-brick {
+  .ice-cubes[data-3d] .ice-brick {
     color: ButtonText;
   }
-  .ice-wall[data-3d] .ice-brick svg {
+  .ice-cubes[data-3d] .ice-brick svg {
     visibility: visible;
   }
 }
@@ -1033,18 +1065,34 @@
   }
 }
 
-/* The only motion: the chosen block rises out of the wall. */
+/*
+ * The motion, in the two placements.
+ *
+ * Without 3D the fallback ring animates in CSS: hover lifts a button, and the
+ * chosen one transitions its `left`/`top`/`width` from its slot to the middle.
+ *
+ * With 3D the scene owns every transform — it writes one per button per frame,
+ * and only when the cube has actually moved. So this block must not set a
+ * transform on a `[data-3d]` button at all: a hover here would be overwritten on
+ * the next frame, and a transition would fight the motion. The scene's own hover
+ * effect is the cube brightening in place.
+ */
 @media (prefers-reduced-motion: no-preference) {
-  .ice-brick {
-    transition: transform 0.25s cubic-bezier(0.22, 0.61, 0.36, 1);
+  .ice-cubes:not([data-3d]) .ice-brick {
+    transition:
+      left 0.55s cubic-bezier(0.22, 0.61, 0.36, 1),
+      top 0.55s cubic-bezier(0.22, 0.61, 0.36, 1),
+      width 0.55s cubic-bezier(0.22, 0.61, 0.36, 1),
+      margin 0.55s cubic-bezier(0.22, 0.61, 0.36, 1),
+      transform 0.25s cubic-bezier(0.22, 0.61, 0.36, 1);
   }
-  .ice-brick:hover {
+  .ice-cubes:not([data-3d]) .ice-brick:hover {
     transform: translateY(-3px);
   }
-  .ice-brick[data-chosen] {
+  .ice-cubes:not([data-3d]) .ice-brick[data-chosen]:hover {
     transform: translateY(-6px);
   }
 }
 /* ========================================================================== */
-/* END prize-tracks ice wall                                                  */
+/* END prize-tracks ice cubes                                                */
 /* ========================================================================== */

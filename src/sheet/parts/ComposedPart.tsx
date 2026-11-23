@@ -171,7 +171,7 @@ export function ComposedPart() {
       <Entry
         name="PrizeTracksSection"
         path="src/components/sections/PrizeTracksSection.tsx"
-        use="The prize tracks, as a wall of ice blocks laid in an igloo's courses — two on top, three below. Choosing a block lifts it out of the wall and shows the track in full in the panel beside it. It sits between the sponsors and registration sections on the landing page."
+        use="The prize tracks, one cube of 3D ice each, floating above its button with the track's icon frozen inside. Choosing a cube lifts it toward the viewer and shows the track in full in the panel beside the row. It sits between the sponsors and registration sections on the landing page."
       >
         <NoProps>
           The five tracks, their descriptions and the judging criteria are
@@ -181,22 +181,22 @@ export function ComposedPart() {
         <Block title="As rendered">
           <Stage
             label="PrizeTracksSection"
-            note="Live: click a block, or tab to the wall and use the arrow keys. With WebGL the chosen block comes out in front of the 3D wall and glows while the others dim (at once, under reduced motion); in the CSS fallback it rises and gets an ink rim (the rim alone under reduced motion)."
+            note="Live: click a cube, or tab to the row and use the arrow keys. With WebGL the chosen cube lifts out toward the viewer and glows while the others dim (at once, under reduced motion); in the CSS fallback it rises and gets an ink rim (the rim alone under reduced motion)."
           >
             <PrizeTracksSection />
           </Stage>
         </Block>
         <Block title="Notes">
           <Rule>
-            The wall is a WAI-ARIA <b>tablist</b> and the panel its{' '}
-            <b>tabpanel</b>: Tab reaches the chosen block, the arrow keys, Home
-            and End move between blocks and show each as they land. The first
+            The row is a WAI-ARIA <b>tablist</b> and the panel its{' '}
+            <b>tabpanel</b>: Tab reaches the chosen cube, the arrow keys, Home
+            and End move between cubes and show each as they land. The first
             track is chosen from the start, so the prerendered HTML already
             holds a full panel.
           </Rule>
           <Caption>
-            Where WebGL runs the blocks are 3D ice (<b>src/three/iceWall.ts</b>),
-            drawn behind the buttons with each track etched into its face;
+            Where WebGL runs the cubes are 3D ice (<b>src/three/prizeCubes.ts</b>),
+            drawn behind the buttons with each track’s icon frozen inside;
             otherwise they are CSS — gradients of <b>cloud</b>, <b>frost</b>{' '}
             and <b>horizon</b>, a bevel of inset shadows, chamfered corners
             where the browser supports <b>corner-shape</b> — in the{' '}

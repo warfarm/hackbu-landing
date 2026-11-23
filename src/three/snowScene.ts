@@ -54,6 +54,8 @@ import {
 } from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { HERO_INTRO_SECONDS } from '../lib/motion'
+import { buildIceGeometry, buildIceGrain } from './ice'
+import { clamp01, fbm, mix, seeded, valueNoise } from './noise'
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
@@ -62,7 +64,6 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import {
   mergeGeometries,
-  mergeVertices,
 } from 'three/addons/utils/BufferGeometryUtils.js'
 
 /**
@@ -167,22 +168,6 @@ type Disposable = { dispose: () => void }
 /* Small maths                                                                */
 /* -------------------------------------------------------------------------- */
 
-/** mulberry32 — a tiny seeded PRNG, good enough for scattering trees. */
-function seeded(seed: number): () => number {
-  let a = seed >>> 0
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0
-    let t = a
-    t = Math.imul(t ^ (t >>> 15), t | 1)
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
-
-function clamp01(value: number): number {
-  return value < 0 ? 0 : value > 1 ? 1 : value
-}
-
 function easeInOutCubic(t: number): number {
   return t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2
 }
@@ -190,45 +175,6 @@ function easeInOutCubic(t: number): number {
 function smoothstep(from: number, to: number, value: number): number {
   const t = clamp01((value - from) / (to - from))
   return t * t * (3 - 2 * t)
-}
-
-function mix(a: number, b: number, t: number): number {
-  return a + (b - a) * t
-}
-
-/** A repeatable 0..1 value for an integer lattice point. */
-function latticeHash(ix: number, iz: number, seed: number): number {
-  let h = (Math.imul(ix, 374761393) + Math.imul(iz, 668265263) + Math.imul(seed, 1442695041)) | 0
-  h = Math.imul(h ^ (h >>> 13), 1274126177)
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296
-}
-
-/**
- * Smooth value noise, 0..1. With a `period` the lattice wraps, so the result
- * tiles — which is what the snow-grain texture needs.
- */
-function valueNoise(x: number, z: number, seed: number, period = 0): number {
-  const ix = Math.floor(x)
-  const iz = Math.floor(z)
-  const fx = x - ix
-  const fz = z - iz
-  const u = fx * fx * (3 - 2 * fx)
-  const v = fz * fz * (3 - 2 * fz)
-  const wrap = (n: number) => (period > 0 ? ((n % period) + period) % period : n)
-  const a = latticeHash(wrap(ix), wrap(iz), seed)
-  const b = latticeHash(wrap(ix + 1), wrap(iz), seed)
-  const c = latticeHash(wrap(ix), wrap(iz + 1), seed)
-  const d = latticeHash(wrap(ix + 1), wrap(iz + 1), seed)
-  return mix(mix(a, b, u), mix(c, d, u), v)
-}
-
-/** Three octaves of value noise, 0..1. */
-function fbm(x: number, z: number, seed: number): number {
-  return (
-    valueNoise(x, z, seed) * 0.58 +
-    valueNoise(x * 2.1, z * 2.1, seed + 1) * 0.28 +
-    valueNoise(x * 4.3, z * 4.3, seed + 2) * 0.14
-  )
 }
 
 /** Distance from (px, pz) to the segment (ax, az) → (bx, bz). */
@@ -1949,67 +1895,6 @@ function buildSurvey(colour: Color, bin: Disposable[]) {
 /* -------------------------------------------------------------------------- */
 /* Ice                                                                        */
 /* -------------------------------------------------------------------------- */
-
-/**
- * A tiling striation map: long vertical streaks with a little cross-grain,
- * used to rough up the ice's surface and break its reflections.
- */
-function buildIceGrain(): DataTexture {
-  const size = 256
-  const data = new Uint8Array(size * size * 4)
-  for (let y = 0; y < size; y += 1) {
-    for (let x = 0; x < size; x += 1) {
-      const streak = valueNoise(x / 4, y / 64, 61, size / 4)
-      const fine = valueNoise(x / 2, y / 16, 62, size / 2)
-      const blotch = valueNoise(x / 32, y / 32, 63, size / 32)
-      const value = Math.round((streak * 0.55 + fine * 0.2 + blotch * 0.25) * 255)
-      const offset = (y * size + x) * 4
-      data[offset] = value
-      data[offset + 1] = value
-      data[offset + 2] = value
-      data[offset + 3] = 255
-    }
-  }
-  const texture = new DataTexture(data, size, size)
-  texture.wrapS = RepeatWrapping
-  texture.wrapT = RepeatWrapping
-  texture.colorSpace = NoColorSpace
-  texture.magFilter = LinearFilter
-  texture.minFilter = LinearMipmapLinearFilter
-  texture.generateMipmaps = true
-  texture.needsUpdate = true
-  return texture
-}
-
-/** A rough block of ice: a boxy blob, chipped, with vertical striations. */
-function buildIceGeometry(detail: number): BufferGeometry {
-  const base = new IcosahedronGeometry(1, detail)
-  base.deleteAttribute('uv')
-  base.deleteAttribute('normal')
-  const geometry = mergeVertices(base, 1e-4)
-  base.dispose()
-  const position = geometry.getAttribute('position')
-  const uv = new BufferAttribute(new Float32Array(position.count * 2), 2)
-  const p = new Vector3()
-  for (let i = 0; i < position.count; i += 1) {
-    p.fromBufferAttribute(position, i).normalize()
-    const around = Math.atan2(p.z, p.x)
-    uv.setXY(i, (around / Math.PI) * 1.5, p.y * 0.8)
-    const chip = fbm(p.x * 2.4 + p.y * 1.3 + 5, p.z * 2.4 - p.y * 1.1 + 5, 52)
-    const streak = fbm(around * 7 + 9, p.y * 0.9 + 4, 53)
-    const boxy = (n: number) => Math.sign(n) * Math.abs(n) ** 0.42
-    const radius = 1 + (chip - 0.5) * 0.36 + (streak - 0.5) * 0.09
-    position.setXYZ(
-      i,
-      boxy(p.x) * 1.02 * radius,
-      boxy(p.y) * 1.42 * radius,
-      boxy(p.z) * 0.82 * radius,
-    )
-  }
-  geometry.setAttribute('uv', uv)
-  geometry.computeVertexNormals()
-  return geometry
-}
 
 /* -------------------------------------------------------------------------- */
 /* Scene                                                                      */
