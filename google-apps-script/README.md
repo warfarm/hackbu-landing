@@ -92,6 +92,11 @@ downloaded on November 23, 2026. To refresh it, parse the CSV with a CSV parser,
 omit the first (descriptive) row, remove exact duplicate names, sort the names
 alphabetically, and save them as a JSON array. Preserve school names verbatim.
 Bundling the list keeps registration independent of GitHub availability.
+The school field is a single searchable dropdown matching words anywhere in a
+name, showing up to 50 suggestions at a time. Displayed and submitted school
+names match MLH's list exactly. **State University of New York at Binghamton**
+is prioritized, including when searching for “Binghamton”. The search
+does not select a school automatically; applicants must choose from the dropdown.
 
 The numeric age question retains the `age18` key but has a new age column;
 existing Yes/No answers remain in their original column. MLH newsletter consent

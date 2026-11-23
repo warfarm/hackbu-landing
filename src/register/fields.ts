@@ -13,8 +13,6 @@
 
 import { MLH_CODE_OF_CONDUCT_URL } from '../lib/links'
 import { COUNTRIES } from './countries'
-// Complete MLH school list; source and refresh notes in google-apps-script/README.md.
-import SCHOOLS from './schools.json'
 
 type BaseField = {
   key: string
@@ -34,6 +32,7 @@ export type Field =
       step?: number
     })
   | (BaseField & { type: 'select'; options: readonly string[] })
+  | (BaseField & { type: 'school' })
   | (BaseField & { type: 'textarea'; placeholder?: string })
   | (BaseField & { type: 'checkbox'; links?: readonly { label: string; href: string }[] })
   /**
@@ -62,7 +61,7 @@ export const FIELD_GROUPS: readonly FieldGroup[] = [
   {
     title: 'School',
     fields: [
-      { key: 'school', label: 'School', type: 'select', required: true, options: SCHOOLS },
+      { key: 'school', label: 'School', type: 'school', required: true, help: 'Start typing, then select your school from the suggestions.' },
       { key: 'levelOfStudy', label: 'Level of study', type: 'select', required: true, options: ['Freshman', 'Sophomore', 'Junior', 'Senior', 'Graduate student', 'Other'] },
       { key: 'major', label: 'Major', type: 'text', required: true },
       { key: 'graduationYear', label: 'Expected graduation year', type: 'select', required: true, options: ['2026', '2027', '2028', '2029', '2030', '2031 or later'] },

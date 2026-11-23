@@ -5,6 +5,7 @@ import { APPLICATION_PATH, CONTACT_EMAIL } from '../lib/links'
 import { callScriptRetrying } from './api'
 import { FIELD_GROUPS, type Field } from './fields'
 import { BUTTON, ERROR_BOX, INPUT } from './styles'
+import { SchoolSelect } from './SchoolSelect'
 
 const REGISTER_ERRORS: Record<string, string> = {
   already_registered:
@@ -495,7 +496,9 @@ function FieldControl({ field }: { field: Field }) {
         {field.required ? <RequiredMark /> : null}
       </label>
       <div className="mt-2">
-        {field.type === 'select' ? (
+        {field.type === 'school' ? (
+          <SchoolSelect id={id} name={field.key} required={field.required} helpId={helpId} />
+        ) : field.type === 'select' ? (
           <select
             id={id}
             name={field.key}
