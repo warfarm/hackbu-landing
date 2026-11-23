@@ -3,7 +3,6 @@ import { SiteHeader } from '../components/SiteHeader'
 import { SnowdriftDivider } from '../components/SnowdriftDivider'
 import { SiteFooter } from '../components/SiteFooter'
 import { Container, Eyebrow } from '../components/Layout'
-import { Reveal } from '../components/Reveal'
 import { APPLICATION_PATH, HACKATHONS_PATH, REGISTER_PATH } from '../lib/links'
 import { LINK_ON_CLOUD, ExternalLink } from '../components/ExternalLink'
 import { RegistrationForm } from './RegistrationForm'
@@ -31,44 +30,43 @@ export default function RegisterApp() {
         <main id="main" className="pt-16 sm:pt-20">
           <section aria-labelledby="register-title" className="py-20 sm:py-28">
             <Container>
-              <Reveal>
-                <div className="max-w-3xl">
-                  <Eyebrow>Registration</Eyebrow>
-                  <h1
-                    id="register-title"
-                    className="font-display text-display-xl text-pine mt-5 font-semibold text-balance"
-                  >
-                    Register for HackBU
-                  </h1>
-                  <p className="text-lede text-pine mt-6 max-w-2xl">
-                    Tell us a bit about yourself. You’ll get a confirmation email
-                    right away, and we’ll email you again once your application
-                    has been reviewed.
+              {/* Registration instructions must be visible before hydration. */}
+              <div className="max-w-3xl">
+                <Eyebrow>Registration</Eyebrow>
+                <h1
+                  id="register-title"
+                  className="font-display text-display-xl text-pine mt-5 font-semibold text-balance"
+                >
+                  Register for HackBU
+                </h1>
+                <p className="text-lede text-pine mt-6 max-w-2xl">
+                  Tell us a bit about yourself. You’ll get a confirmation email
+                  right away, and we’ll email you again once your application
+                  has been reviewed.
+                </p>
+                <div className="border-pine/70 mt-6 border-l-4 pl-4">
+                  <p className="text-body text-pine">
+                    <span className="font-medium">New to hackathons?</span>{' '}
+                    <ExternalLink
+                      href={HACKATHONS_PATH}
+                      className={`${LINK_ON_CLOUD} font-semibold underline underline-offset-4`}
+                    >
+                      Read about the event
+                    </ExternalLink>
+                    . No experience required.
                   </p>
-                  <div className="border-pine/70 mt-6 border-l-4 pl-4">
-                    <p className="text-body text-pine">
-                      <span className="font-medium">New to hackathons?</span>{' '}
-                      <ExternalLink
-                        href={HACKATHONS_PATH}
-                        className={`${LINK_ON_CLOUD} font-semibold underline underline-offset-4`}
-                      >
-                        Read about the event
-                      </ExternalLink>
-                      . No experience required.
-                    </p>
-                    <p className="text-body text-pine mt-2">
-                      <span className="font-medium">Already registered?</span>{' '}
-                      <ExternalLink
-                        href={APPLICATION_PATH}
-                        className={`${LINK_ON_CLOUD} font-semibold underline underline-offset-4`}
-                      >
-                        Check your application
-                      </ExternalLink>
-                      .
-                    </p>
-                  </div>
+                  <p className="text-body text-pine mt-2">
+                    <span className="font-medium">Already registered?</span>{' '}
+                    <ExternalLink
+                      href={APPLICATION_PATH}
+                      className={`${LINK_ON_CLOUD} font-semibold underline underline-offset-4`}
+                    >
+                      Check your application
+                    </ExternalLink>
+                    .
+                  </p>
                 </div>
-              </Reveal>
+              </div>
 
               <div className="mt-12">
                 <RegistrationForm />
