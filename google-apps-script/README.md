@@ -86,6 +86,21 @@ question's label as its column header and adds a new column the first time it
 sees one — no script change needed. Keep the `email` and `firstName` keys, since
 sign-in and the emails use them.
 
+The school dropdown uses `src/register/schools.json`, a bundled snapshot of
+[MLH's complete school list](https://github.com/MLH/mlh-policies/blob/main/schools.csv)
+downloaded on November 23, 2026. To refresh it, parse the CSV with a CSV parser,
+omit the first (descriptive) row, remove exact duplicate names, sort the names
+alphabetically, and save them as a JSON array. Preserve school names verbatim.
+Bundling the list keeps registration independent of GitHub availability.
+
+The numeric age question retains the `age18` key but has a new age column;
+existing Yes/No answers remain in their original column. MLH newsletter consent
+is optional and is saved as Yes or No, including No when unchecked.
+Deploy the updated `Code.gs` along with this form update: the label limit is now
+1,000 characters so the full MLH data-sharing agreement is retained in the sheet
+and applicant portal. Reworded agreements create new columns; prior consent
+answers remain under their original wording.
+
 ## Updating the script
 
 After editing the code in Apps Script, use **Deploy → Manage deployments →

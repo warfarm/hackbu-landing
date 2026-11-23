@@ -460,6 +460,7 @@ function FieldControl({ field }: { field: Field }) {
           name={field.key}
           type="checkbox"
           required={field.required}
+          aria-describedby={helpId}
           className="accent-pine border-pine mt-1 size-5 shrink-0 rounded focus-visible:outline-pine focus-visible:outline-2 focus-visible:outline-offset-2"
         />
         <div>
@@ -467,6 +468,11 @@ function FieldControl({ field }: { field: Field }) {
             {field.label}
             {field.required ? <RequiredMark /> : null}
           </label>
+          {helpId ? (
+            <p id={helpId} className="text-caption text-pine/90 mt-2">
+              {field.help}
+            </p>
+          ) : null}
           {field.links?.map((link) => (
             <p key={link.href} className="text-caption mt-1">
               <ExternalLink
@@ -483,7 +489,7 @@ function FieldControl({ field }: { field: Field }) {
   }
 
   return (
-    <div className={span}>
+    <div className={`${span} min-w-0`}>
       <label htmlFor={id} className="text-body text-pine block font-medium">
         {field.label}
         {field.required ? <RequiredMark /> : null}
@@ -536,6 +542,8 @@ function FieldControl({ field }: { field: Field }) {
             aria-describedby={helpId}
             autoComplete={field.autoComplete}
             placeholder={field.placeholder}
+            min={field.min}
+            step={field.step}
             className={INPUT}
           />
         )}

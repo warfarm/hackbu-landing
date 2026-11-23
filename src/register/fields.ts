@@ -11,7 +11,10 @@
  * up `email` and `firstName` by key to address the emails.
  */
 
+import { MLH_CODE_OF_CONDUCT_URL } from '../lib/links'
 import { COUNTRIES } from './countries'
+// Complete MLH school list; source and refresh notes in google-apps-script/README.md.
+import SCHOOLS from './schools.json'
 
 type BaseField = {
   key: string
@@ -24,9 +27,11 @@ type BaseField = {
 
 export type Field =
   | (BaseField & {
-      type: 'text' | 'email' | 'tel' | 'url'
+      type: 'text' | 'email' | 'tel' | 'url' | 'number'
       autoComplete?: string
       placeholder?: string
+      min?: number
+      step?: number
     })
   | (BaseField & { type: 'select'; options: readonly string[] })
   | (BaseField & { type: 'textarea'; placeholder?: string })
@@ -49,7 +54,7 @@ export const FIELD_GROUPS: readonly FieldGroup[] = [
       { key: 'email', label: 'Email', type: 'email', required: true, autoComplete: 'email', help: 'We send your confirmation and acceptance here.' },
       { key: 'phone', label: 'Phone number', type: 'tel', required: true, autoComplete: 'tel' },
       { key: 'countryOfResidence', label: 'Country of residence', type: 'select', required: true, options: COUNTRIES, wide: true },
-      { key: 'age18', label: 'Will you be 18 or older on the day of the hackathon?', type: 'select', required: true, options: ['Yes', 'No'], wide: true },
+      { key: 'age18', label: 'Age on the day of the hackathon', type: 'number', required: true, min: 0, step: 1, wide: true },
       { key: 'gender', label: 'Gender', type: 'select', options: ['Woman', 'Man', 'Non-binary', 'Prefer to self-describe', 'Prefer not to say'] },
       { key: 'shirtSize', label: 'T-shirt size', type: 'select', required: true, options: ['XS', 'S', 'M', 'L', 'XL', 'XXL'] },
     ],
@@ -57,7 +62,7 @@ export const FIELD_GROUPS: readonly FieldGroup[] = [
   {
     title: 'School',
     fields: [
-      { key: 'school', label: 'School', type: 'text', required: true, placeholder: 'Binghamton University', autoComplete: 'organization' },
+      { key: 'school', label: 'School', type: 'select', required: true, options: SCHOOLS },
       { key: 'levelOfStudy', label: 'Level of study', type: 'select', required: true, options: ['Freshman', 'Sophomore', 'Junior', 'Senior', 'Graduate student', 'Other'] },
       { key: 'major', label: 'Major', type: 'text', required: true },
       { key: 'graduationYear', label: 'Expected graduation year', type: 'select', required: true, options: ['2026', '2027', '2028', '2029', '2030', '2031 or later'] },
@@ -86,15 +91,15 @@ export const FIELD_GROUPS: readonly FieldGroup[] = [
     fields: [
       {
         key: 'codeOfConduct',
-        label: 'I agree to follow the hackathon code of conduct.',
+        label: 'I have read and agree to the MLH Code of Conduct.',
         type: 'checkbox',
         required: true,
         wide: true,
-        links: [{ label: 'Read the code of conduct', href: 'https://mlh.io/code-of-conduct' }],
+        links: [{ label: 'Read the MLH Code of Conduct', href: MLH_CODE_OF_CONDUCT_URL }],
       },
       {
         key: 'mlhPolicies',
-        label: 'I agree to the MLH Contest Terms and Conditions and Privacy Policy.',
+        label: 'I authorize you to share my application/registration information with Major League Hacking for event administration, ranking, and administration (including the creation of linked accounts on MLH and DEV (dev.to)) in line with the MLH Privacy Policy. I further agree to the terms of both the MLH Contest Terms and Conditions and the MLH Privacy Policy',
         type: 'checkbox',
         required: true,
         wide: true,
@@ -102,6 +107,13 @@ export const FIELD_GROUPS: readonly FieldGroup[] = [
           { label: 'Read the MLH Contest Terms and Conditions', href: 'https://github.com/MLH/mlh-policies/blob/main/contest-terms.md' },
           { label: 'Read the MLH Privacy Policy', href: 'https://www.mlh.com/privacy' },
         ],
+      },
+      {
+        key: 'mlhNewsletter',
+        label: 'I authorize MLH + DEV to send me occasional emails about relevant events, career opportunities, and community announcements.',
+        type: 'checkbox',
+        wide: true,
+        help: 'Optional.',
       },
     ],
   },

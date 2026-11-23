@@ -11,6 +11,8 @@
 
 export const DISCORD_URL = 'https://discord.gg/Xka5uUh'
 export const CONTACT_EMAIL = 'hello@hackbu.org'
+export const MLH_CODE_OF_CONDUCT_URL =
+  'https://github.com/MLH/mlh-policies/blob/main/code-of-conduct.md'
 
 /** Public HackBU Google Calendar id (group calendar). */
 const GOOGLE_CALENDAR_ID =
@@ -155,7 +157,7 @@ export const NAV_LINKS = [
   { label: 'Registration', href: REGISTER_PATH },
 ] as const
 
-/** Site pages split into two footer columns. */
+/** Site and policy links split into two footer columns. */
 export const SITE_PAGES = [
   { label: 'About Us', href: ABOUT_PATH },
   { label: 'Hackathons', href: HACKATHONS_PATH },
@@ -164,6 +166,7 @@ export const SITE_PAGES = [
   { label: 'Sponsors', href: SPONSORS_PATH },
   { label: 'Blog', href: 'https://hackbu.org/blog' },
   { label: 'Photos', href: PHOTOS_PATH },
+  { label: 'MLH Code of Conduct', href: MLH_CODE_OF_CONDUCT_URL },
 ] as const
 
 export const SOCIAL_LINKS = [

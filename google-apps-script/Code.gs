@@ -183,7 +183,8 @@ function handleRegister_(body) {
     .filter((f) => f && typeof f.key === 'string' && typeof f.label === 'string')
     .map((f) => ({
       key: f.key,
-      label: f.label.slice(0, 200),
+      // Keep the full MLH data-sharing consent as the sheet/portal label.
+      label: f.label.slice(0, 1000),
       value: String(f.value == null ? '' : f.value).slice(0, 5000),
     }))
 
