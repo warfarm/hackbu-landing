@@ -85,9 +85,15 @@ export type PrizeCube = {
 
 /**
  * Where a cube is on screen, in CSS pixels from the canvas's top-left: its
- * centre and the length of its edge. `PrizeCubesCanvas` puts a button there.
+ * centre, and the width and height of the block's face. `PrizeCubesCanvas` puts
+ * a button there — a block is taller than it is wide, so the two are not equal.
  */
-export type CubePlacement = { x: number; y: number; size: number }
+export type CubePlacement = {
+  x: number
+  y: number
+  width: number
+  height: number
+}
 
 export type PrizeCubesHandle = {
   /** Resolves once the font is in and every inclusion has been painted. */
@@ -104,29 +110,54 @@ export type PrizeCubesHandle = {
 type Disposable = { dispose: () => void }
 
 const FAMILY = '"IBM Plex Mono", ui-monospace, monospace'
-const FOV = 42
+/**
+ * A long lens, on purpose. A wide one makes the near side of the ring much
+ * larger than the far side, and it is that near cube — big and low in the
+ * frame — that forces the empty band above the others. At 16° the five cubes
+ * are closer in size, the ellipse is even, and the ring can fill the box.
+ */
+const FOV = 16
 /** The ring's radius, in world units. */
 const RING_RADIUS = 1.85
 /**
- * One cube's edge, in world units, before the perspective scales it. At five
- * cubes 72° apart the chord between neighbours is 2.2 units — and the near side
- * of the ring is drawn at roughly twice the far side — so the cube has to stay
- * well under that chord for the ring to read as five separate blocks.
+ * One cube's width, as a share of the ring's radius. At five cubes 72° apart
+ * the chord between neighbours is 1.18 radii, so a block 0.19 radii wide leaves
+ * a clear gap all the way round. Expressed against the ring, it holds at any
+ * box size.
  */
-const CUBE_EDGE = 0.38
+const CUBE_WIDTH = RING_RADIUS * 0.19
 /**
- * The camera's height above the ring's plane, and its distance along +z. The
- * tilt is what makes a horizontal orbit read as a ring: the near side is low in
- * the frame and large, the far side high and small. The distance is set so the
- * 3-unit-wide ring fills the box with a little air around it.
+ * The ice is **not** a cube, and does not want to be: the block in the
+ * registration section is the raw geometry, whose face is `2*ICE_EXTENT.x` wide
+ * by `2*ICE_EXTENT.y` tall — about 1.4× taller than wide, like a chunk cut from
+ * a bigger block. These blocks keep that shape, so they read as the same ice.
  */
-const CAMERA = { height: 1.35, distance: 5.4 }
+const BLOCK_ASPECT = ICE_EXTENT.y / ICE_EXTENT.x
+/**
+ * How full the box should be, as a share of its width, at the ring's widest:
+ * enough air that a cube never touches an edge, tight enough that no band of
+ * empty box is left above the ring.
+ */
+const FILL = 0.84
+/**
+ * The camera's distance is solved per resize from `FILL` (see `aim`), and its
+ * height is this share of that distance: a tilt that reads as a ring seen from
+ * above without flattening it into a band.
+ */
+const CAMERA_TILT = 0.46
+/**
+ * Where the camera looks, in world units relative to the ring's plane. The far
+ * side of the ring projects high in the frame and the near side low, so aiming
+ * a touch below the plane lifts the whole ellipse into the middle of the box.
+ */
+const CAMERA_AIM = -0.3
 /**
  * The chosen cube: how far it comes out of the ring toward the camera, its
  * height above the ring's plane, and how much bigger it is drawn. It stops at
- * the front of the ring, nearest the viewer, and stands proud of the orbit.
+ * the front of the ring, nearest the viewer, and stands proud of the orbit —
+ * but not so far forward that it leaves the box, which is framed to the orbit.
  */
-const CHOSEN = { forward: 0.55, lift: 0.2, scale: 1.55 }
+const CHOSEN = { forward: 0.1, lift: 0.1, scale: 1.22 }
 /**
  * How close the chosen cube has to be to the front for the ring to stop
  * turning, in radians: a few degrees, so it settles dead centre.
@@ -324,10 +355,10 @@ export function createPrizeCubes(
        * a world unit across), which is what keeps the ice bending light the
        * way the registration section's block does.
        */
-      thickness: 0.82,
+      thickness: CUBE_WIDTH * 2 * 0.78,
       ior: 1.31,
       attenuationColor: colour.horizon.clone().lerp(colour.sky, 0.25),
-      attenuationDistance: 3.6,
+      attenuationDistance: CUBE_WIDTH * 2 * 3.5,
       envMap: environment.texture,
       envMapIntensity: 1.7,
       specularIntensity: 1,
@@ -365,8 +396,13 @@ export function createPrizeCubes(
     bin.push(material)
 
     const ice = new Mesh(geometry, material)
-    // The geometry is a tall blob; scale each axis to make it a cube of edge 1.
-    ice.scale.set(1 / ICE_EXTENT.x, 1 / ICE_EXTENT.y, 1 / ICE_EXTENT.z)
+    // Normalised to a block whose width is 2 local units and whose height is
+    // 2 * BLOCK_ASPECT — the specimen's proportions, not a cube's.
+    ice.scale.set(
+      1 / ICE_EXTENT.x,
+      (BLOCK_ASPECT / ICE_EXTENT.y) * 1,
+      1 / ICE_EXTENT.z,
+    )
 
     const mask = document.createElement('canvas')
     paintInclusion(mask, cube)
@@ -384,15 +420,17 @@ export function createPrizeCubes(
       emissiveIntensity: 0.25,
     })
     const inclusion = new Mesh(slabGeometry, inclusionMaterial)
-    // A quarter of an edge forward of the cube's centre: inside the front
+    // A quarter of the block's width forward of its centre: inside the front
     // third, with ice in front of it to refract.
     inclusion.position.z = 0.24
-    inclusion.scale.setScalar(0.74)
+    // Sized to the face, not the block's box: the icon keeps its own square
+    // proportions inside a block that is taller than it is wide.
+    inclusion.scale.set(0.74, 0.74 / BLOCK_ASPECT, 1)
     bin.push(inclusionMaterial, texture)
 
     const group = new Group()
     group.add(ice, inclusion)
-    group.scale.setScalar(CUBE_EDGE)
+    group.scale.setScalar(CUBE_WIDTH)
     scene.add(group)
 
     return {
@@ -404,27 +442,27 @@ export function createPrizeCubes(
       uniforms,
       // Evenly spaced around the ring, the first at the front.
       phase: (index / Math.max(1, cubes.length)) * Math.PI * 2,
-      // Placed at rest, as if the ring had already stopped with this cube at
+      // Placed at rest, as if the ring had already stopped with this block at
       // the front: `render` eases from wherever these are.
       at: {
         x: Math.sin((index / Math.max(1, cubes.length)) * Math.PI * 2) * RING_RADIUS,
         y: 0,
         z: Math.cos((index / Math.max(1, cubes.length)) * Math.PI * 2) * RING_RADIUS,
-        scale: CUBE_EDGE,
+        scale: CUBE_WIDTH,
       },
-      placement: { x: 0, y: 0, size: 0 },
-      // The first track starts chosen, at rest at the front of the ring; every
-      // other cube starts out on the orbit in its slot.
-      lift: index === 0 ? 1 : 0,
-      lit: index === 0 ? 1 : 0,
-      dim: index === 0 ? CHOSEN_SHADE : 1,
+      placement: { x: 0, y: 0, width: 0, height: 0 },
+      // Nothing is chosen at first, so every cube starts on the orbit, at full
+      // brightness: the ring idles rather than opening with one cube out front.
+      lift: 0,
+      lit: 0,
+      dim: 0,
     }
   })
 
   let width = 1
   let height = 1
   /** The chosen cube's index, or null when nothing is chosen and the ring idles. */
-  let chosen: number | null = 0
+  let chosen: number | null = null
   let hovered: number | null = null
   let lastSeconds: number | null = null
   /**
@@ -442,15 +480,25 @@ export function createPrizeCubes(
    */
   let motionClock = 0
 
-  /** Point the camera at the middle of the ring. */
+  /**
+   * Point the camera at the middle of the ring, framing it to the box.
+   *
+   * The ring's widest point in the frame is x = ±RING_RADIUS (the sides of the
+   * orbit, at θ = ±π/2), so the camera's distance is whatever makes that span
+   * `FILL` of the box's width — the ring then fills the box at any size, and
+   * there is no band of empty box above or below it. Its height is a fixed
+   * share of that distance, which is the tilt that makes a horizontal orbit read
+   * as a ring rather than a line.
+   */
   const aim = () => {
     camera.aspect = width / height
-    camera.position.set(0, CAMERA.height, CAMERA.distance)
-    camera.near = 0.1
-    camera.far = CAMERA.distance + CAMERA.height + 20
-    // Look at the middle of the ring, a little above its plane: that aims the
-    // orbit across the frame with the far side higher than the near.
-    camera.lookAt(0, CHOSEN.lift * 0.6, 0)
+    const halfWidth = Math.tan((FOV * Math.PI) / 360) * (width / height)
+    const distance = RING_RADIUS / (halfWidth * FILL)
+    const eyeHeight = distance * CAMERA_TILT
+    camera.position.set(0, eyeHeight, distance)
+    camera.near = Math.max(0.1, distance * 0.1)
+    camera.far = distance + eyeHeight + 20
+    camera.lookAt(0, CAMERA_AIM, 0)
     camera.updateProjectionMatrix()
   }
 
@@ -595,7 +643,7 @@ export function createPrizeCubes(
           x: orbit.x,
           y: bob + cube.lift * CHOSEN.lift,
           z: orbit.z + cube.lift * CHOSEN.forward,
-          scale: CUBE_EDGE * (1 + cube.lift * (CHOSEN.scale - 1)),
+          scale: CUBE_WIDTH * (1 + cube.lift * (CHOSEN.scale - 1)),
         }
         const at = cube.at
         const dx = target.x - at.x
@@ -639,13 +687,15 @@ export function createPrizeCubes(
         inclusionMaterial.emissive.copy(inclusionTint).multiplyScalar(shade)
 
         // Where that puts it on the canvas, for the button that sits on it.
-        // The geometry spans ±1, so a scale of `at.scale` draws an edge of
-        // 2 * at.scale world units.
+        // The block's local box is 2 wide and 2 * BLOCK_ASPECT tall, so those
+        // are the two spans to project.
         const centre = project(at.x, at.y, at.z)
+        const perUnit = pixelsPerUnit(at.x, at.y, at.z)
         cube.placement = {
           x: centre.x,
           y: centre.y,
-          size: at.scale * 2 * pixelsPerUnit(at.x, at.y, at.z),
+          width: at.scale * 2 * perUnit,
+          height: at.scale * 2 * BLOCK_ASPECT * perUnit,
         }
       })
 

@@ -24,9 +24,10 @@ import type { PrizeCube } from '../../three/prizeCubes'
  * **Semantics.** The ring is a tab list and the panel its one tab panel
  * (WAI-ARIA tabs, automatic activation): Tab reaches the chosen cube, the
  * arrow keys, Home and End move between cubes and show each as they land, and
- * Tab again moves into the panel. A pointer just clicks. The first track is
- * chosen from the start, so the panel is never empty, and the prerendered HTML
- * already holds it.
+ * Tab again moves into the panel. A pointer just clicks. Nothing is chosen at
+ * first, so the ring opens idling with no panel; the first cube is the tab
+ * stop, so the list is still reachable by keyboard. Choosing the cube at the
+ * front again — or pressing Escape — releases it, and the ring turns on.
  *
  * **Look.** Where WebGL runs, each cube is real 3D ice
  * (src/three/prizeCubes.ts, booted by <PrizeCubesCanvas>): the same chipped
@@ -140,10 +141,11 @@ const CRITERIA = [
 export function PrizeTracksSection() {
   const baseId = useId()
   /**
-   * The chosen track's index, or null when nothing is chosen. Null is the
-   * ring's resting state: it turns on its own and no panel is open.
+   * The chosen track's index, or null when nothing is chosen. Null is where it
+   * starts, and the ring's resting state: it turns on its own and no panel is
+   * open until a cube is picked.
    */
-  const [chosen, setChosen] = useState<number | null>(0)
+  const [chosen, setChosen] = useState<number | null>(null)
   /** True while the 3D cubes are drawing (never in the prerender). */
   const [cubes3d, setCubes3d] = useState(false)
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([])
@@ -202,7 +204,7 @@ export function PrizeTracksSection() {
         />
       </Reveal>
 
-      <Reveal delay={0.05} className="mt-10 sm:mt-14">
+      <Reveal delay={0.05} className="mt-8 sm:mt-10">
         <div className="ice-cubes" data-3d={cubes3d ? '' : undefined}>
           <PrizeCubesCanvas
             cubes={CUBES}
@@ -272,8 +274,8 @@ export function PrizeTracksSection() {
           >
             {/*
              * Keyed, so each new track rises in. Gated in CSS, not with the
-             * hook: the hook cannot answer before hydration, and the first
-             * panel is in the prerendered HTML.
+             * hook: the hook cannot answer before hydration, and under reduced
+             * motion the panel must not animate in on the first choice either.
              */}
             <div
               key={track.id}

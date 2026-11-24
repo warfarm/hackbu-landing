@@ -75,20 +75,20 @@ export function PrizeCubesCanvas({
     let swap = 0
     const started = performance.now()
     /** The last placement written to each button, so a still frame writes nothing. */
-    const written = cubes.map(() => ({ x: NaN, y: NaN, size: NaN }))
-
+    const written = cubes.map(() => ({ x: NaN, y: NaN, width: NaN, height: NaN }))
     const tabs = () => [...row.querySelectorAll<HTMLElement>('[role="tab"]')]
 
     /**
-     * Put each button on its cube. Called after every draw, because the ring
-     * never stops; skips a button whose cube has not moved.
+     * Put each button on its block. Called after every draw, because the ring
+     * never stops; skips a button whose block has not moved.
      *
-     * The button's own CSS box is a fixed square, so `scale` is the cube's
-     * apparent edge over that fixed width — the perspective's contribution is
-     * already inside `placement.size`. With WebGL running the CSS ring offsets
-     * are cleared (`.ice-cubes[data-3d] .ice-brick` in src/index.css), so the
-     * button's origin is the box's top-left corner and this transform is the
-     * only thing positioning it.
+     * The block is taller than it is wide — the ice's own proportions, the same
+     * as the registration section's specimen — so the button is scaled on both
+     * axes: each span over the button's own CSS box. Only the 3D state scales
+     * this way, and only the 3D state has a button whose text is transparent
+     * (`.ice-cubes[data-3d] .ice-brick` in src/index.css), so the stretch is
+     * invisible; the CSS fallback keeps its square buttons and its readable
+     * text, and the ring it draws is its own layout.
      */
     const placeButtons = () => {
       if (!handle) return
@@ -100,17 +100,28 @@ export function PrizeCubesCanvas({
         if (
           Math.abs(placement.x - last.x) < 0.25 &&
           Math.abs(placement.y - last.y) < 0.25 &&
-          Math.abs(placement.size - last.size) < 0.25
+          Math.abs(placement.width - last.width) < 0.25 &&
+          Math.abs(placement.height - last.height) < 0.25
         ) {
           return
         }
         last.x = placement.x
         last.y = placement.y
-        last.size = placement.size
-        const base = tab.offsetWidth || placement.size
+        last.width = placement.width
+        last.height = placement.height
+        /*
+         * Each axis over its own box, not one over a square: a button's height
+         * is set by its content, so `offsetWidth` and `offsetHeight` are not
+         * equal, and dividing both by the width would leave the block's
+         * proportions wrong by exactly that difference.
+         */
+        const baseX = tab.offsetWidth || placement.width
+        const baseY = tab.offsetHeight || placement.height
         tab.style.transform =
           `translate3d(${placement.x.toFixed(2)}px, ${placement.y.toFixed(2)}px, 0) ` +
-          `translate(-50%, -50%) scale(${(placement.size / base).toFixed(4)})`
+          `translate(-50%, -50%) scale(${(placement.width / baseX).toFixed(4)}, ${(
+            placement.height / baseY
+          ).toFixed(4)})`
       })
     }
 
