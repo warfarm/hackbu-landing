@@ -807,13 +807,20 @@
  */
 .ice-cubes {
   position: relative;
+  /*
+   * The ring is the section's one picture, so it spans the page from gutter to
+   * gutter and the scene scales its blocks to fit.
+   *
+   * The ratio is set to the row the scene now draws: the camera sits close to
+   * eye level, so five blocks on one shallow ellipse are a wide, short shape —
+   * about a fifth as tall as they are wide. A box at the old 16/9.3 left a
+   * deep empty band above and below them; this is close to the shape they
+   * actually make, so the section is as tall as its picture. The scene bounds
+   * itself to the box on both axes (`FILL`/`FILL_HEIGHT`), so if this is ever
+   * made taller or shorter than the row, the blocks fit either way.
+   */
   width: 100%;
-  /* Wide and shallow: the ring is a horizontal ellipse, so a box much taller
-     than this only adds empty space above and below the cubes. The scene
-     frames the cubes to this box, so the two agree by construction. */
-  max-width: 38rem;
-  aspect-ratio: 16 / 9.6;
-  margin-inline: auto;
+  aspect-ratio: 16 / 7;
 }
 
 /*
@@ -933,15 +940,17 @@
 }
 
 /*
- * The fallback ring, drawn in CSS: the same horizontal orbit the 3D scene
+ * The fallback ring, drawn in CSS: the same shallow ellipse the 3D scene
  * renders, frozen. The first cube is at the front (nearest, largest), the next
  * two swing right and away, then left and back toward the viewer — so the
  * clockwise sense reads even without the motion. Sizes are the perspective:
- * nearer is bigger.
+ * nearer is bigger. The heights are kept within a narrow band, because the
+ * scene's camera is close to eye level and its five blocks sit nearly on one
+ * line — a steeply staggered ring here would not match what WebGL draws.
  */
 .ice-brick:nth-child(1) {
   left: 34%;
-  top: 72%;
+  top: 62%;
   width: 26%;
   margin-left: -13%;
   margin-top: -13%;
@@ -949,7 +958,7 @@
 }
 .ice-brick:nth-child(2) {
   left: 63%;
-  top: 64%;
+  top: 57%;
   width: 22%;
   margin-left: -11%;
   margin-top: -11%;
@@ -957,7 +966,7 @@
 }
 .ice-brick:nth-child(3) {
   left: 80%;
-  top: 44%;
+  top: 48%;
   width: 18%;
   margin-left: -9%;
   margin-top: -9%;
@@ -965,7 +974,7 @@
 }
 .ice-brick:nth-child(4) {
   left: 34%;
-  top: 30%;
+  top: 42%;
   width: 18%;
   margin-left: -9%;
   margin-top: -9%;
@@ -973,7 +982,7 @@
 }
 .ice-brick:nth-child(5) {
   left: 14%;
-  top: 52%;
+  top: 47%;
   width: 22%;
   margin-left: -11%;
   margin-top: -11%;
@@ -987,7 +996,7 @@
  */
 .ice-brick[data-chosen] {
   left: 50%;
-  top: 62%;
+  top: 55%;
   width: 27%;
   margin-left: -13.5%;
   margin-top: -13.5%;
@@ -1016,13 +1025,12 @@
 }
 
 /**
- * Phones: a tighter ring, and room for the description below it. The box is a
- * little taller here (4:3, against the desktop's 16:9) because the ring's
- * ellipse is proportionally taller in a narrow frame.
+ * Phones: the same full-width ring, only taller in proportion — the ring's
+ * ellipse is proportionally taller in a narrow frame, and the blocks need the
+ * room for their height.
  */
 @media (width < 40rem) {
   .ice-cubes {
-    max-width: 25rem;
     aspect-ratio: 4 / 3;
   }
   .ice-brick {

@@ -3,6 +3,7 @@ import { Eyebrow, Section, SectionHeader } from '../Layout'
 import { Reveal } from '../Reveal'
 import { PrizeCubesCanvas } from '../../three/PrizeCubesCanvas'
 import type { PrizeCube } from '../../three/prizeCubes'
+import type { TrackItem } from '../../three/prizeTokens'
 
 /**
  * "Prize tracks" — last year's five categories, one cube of ice each, floating
@@ -32,22 +33,23 @@ import type { PrizeCube } from '../../three/prizeCubes'
  * **Look.** Where WebGL runs, each cube is real 3D ice
  * (src/three/prizeCubes.ts, booted by <PrizeCubesCanvas>): the same chipped
  * block and transmissive material as the registration section's specimen, with
- * the track's icon frozen inside it, the ice turning slowly and forever. The
- * chosen cube leaves its place on the circle for the ring's centre, comes
- * toward the viewer and lights from within; the other four dim and keep
- * turning. The buttons stay on top as the controls, their own look dropped
- * (`.ice-cubes[data-3d]` in src/index.css) once the scene draws. Before that,
- * and without WebGL or under forced colours, the buttons are pure CSS — layered
- * gradients of `cloud`, `frost` and `horizon` for the ice, pale striations, a
- * bevel of inset shadows and chamfered corners — in the `.ice-*` block of
- * src/index.css, with the icon on the face standing in for the one inside. Text
- * on them is `ink` and stays above 4.5:1 on the darkest part of the gradient.
- * The chosen button slides to the centre and gets an `ink` ring, and the
- * panel's text rises in; the slide is `left`/`top`, because the scene measures
- * buttons by their layout offsets — which is also why a hover, a transform,
- * never moves a cube. All of it is dropped under reduced motion (in CSS, so the
- * prerendered page already obeys it), where every cube sits still and the ring
- * shows the choice.
+ * a real object frozen inside it — a trophy, a seedling, a pointer, a coin
+ * stack, a book, built in src/three/prizeTokens.ts — and the ring turning
+ * slowly and forever. The chosen cube leaves its place on the circle for the
+ * ring's centre, comes toward the viewer and lights from within; the other four
+ * dim and keep turning. The buttons stay on top as the controls, their own look
+ * dropped (`.ice-cubes[data-3d]` in src/index.css) once the scene draws. Before
+ * that, and without WebGL or under forced colours, the buttons are pure CSS —
+ * layered gradients of `cloud`, `frost` and `horizon` for the ice, pale
+ * striations, a bevel of inset shadows and chamfered corners — in the `.ice-*`
+ * block of src/index.css, with a line drawing of the track's subject on the
+ * face standing in for the object inside. Text on them is `ink` and stays above
+ * 4.5:1 on the darkest part of the gradient. The chosen button slides to the
+ * centre and gets an `ink` ring, and the panel's text rises in; the slide is
+ * `left`/`top`, because the scene measures buttons by their layout offsets —
+ * which is also why a hover, a transform, never moves a cube. All of it is
+ * dropped under reduced motion (in CSS, so the prerendered page already obeys
+ * it), where every cube sits still and the ring shows the choice.
  *
  * **The ring, geometrically.** `.ice-courses` is a square (capped at 32rem and
  * centred), and the five buttons are absolutely positioned on it: equal angles
@@ -70,7 +72,10 @@ type Track = {
   /** The full description, in the panel. */
   description: string
   tag?: TrackTag
+  /** The glyph on the button, for the CSS (no-WebGL) ice. */
   icon: TrackIconName
+  /** What is frozen inside the cube, in the 3D scene. */
+  item: TrackItem
 }
 
 /**
@@ -84,6 +89,7 @@ const TRACKS: readonly Track[] = [
     name: 'Overall',
     kicker: 'No theme, and every team is eligible',
     icon: 'trophy',
+    item: 'trophy',
     description:
       'Awarded to the best-scoring project of the weekend. There’s no theme, so build whatever you like — every team is eligible.',
   },
@@ -92,6 +98,7 @@ const TRACKS: readonly Track[] = [
     name: 'Beginner',
     kicker: 'Everyone’s first hackathon',
     icon: 'sprout',
+    item: 'sprout',
     description:
       'For teams where this is every member’s first hackathon and everyone is an undergraduate. The best-scoring of those teams takes it, so you’re up against people who are new to this too.',
   },
@@ -100,6 +107,7 @@ const TRACKS: readonly Track[] = [
     name: 'User Interface',
     kicker: 'Creative interfaces and experiences',
     icon: 'interface',
+    item: 'cursor',
     tag: 'sponsored',
     description:
       'For creative, unique and innovative interfaces and experiences. Judges nominate projects for this track, so if the interface is the point of yours, say so in your demo.',
@@ -109,6 +117,7 @@ const TRACKS: readonly Track[] = [
     name: 'Personal Finance',
     kicker: 'Money tools and financial literacy',
     icon: 'coin',
+    item: 'coin',
     tag: 'sponsored',
     description:
       'For projects that teach people about money, or are a personal finance tool in their own right — an automatic receipt scanner, anyone? Judges nominate projects for it, so make the money angle clear when you demo.',
@@ -118,6 +127,7 @@ const TRACKS: readonly Track[] = [
     name: 'Harpur',
     kicker: 'Teams mostly from outside Watson',
     icon: 'book',
+    item: 'book',
     tag: 'unclaimed',
     description:
       'For teams made up mostly of students from outside the Watson College of Engineering: if more than half your team is from another college, you’re eligible automatically. No team claimed it last year — yours could be the first.',
@@ -329,9 +339,9 @@ export function PrizeTracksSection() {
 
 /**
  * One small line drawing per track, as SVG path data in a 24-unit box — the
- * button draws them as <path>s, and the 3D wall etches the same strokes into
- * its ice. (The rectangle and the circle are written out as paths so both can
- * share them.) Decorative.
+ * button draws them as <path>s, standing in for the object frozen in the ice
+ * when there is no WebGL. (The rectangle and the circle are written out as paths
+ * so both can share them.) Decorative.
  */
 const ICON_SHAPES: Record<TrackIconName, readonly string[]> = {
   trophy: [
@@ -368,7 +378,7 @@ const ICON_SHAPES: Record<TrackIconName, readonly string[]> = {
 const CUBES: readonly PrizeCube[] = TRACKS.map((track, index) => ({
   name: track.name,
   number: String(index + 1).padStart(2, '0'),
-  icon: ICON_SHAPES[track.icon],
+  item: track.item,
 }))
 
 function TrackIcon({ name }: { name: TrackIconName }) {

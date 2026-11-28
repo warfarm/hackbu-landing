@@ -9,17 +9,19 @@
  * difference is that each cube carries something inside it, and there are five
  * of them rather than one.
  *
- * **What is inside.** For now, the icon the ice wall used to etch into each
- * block's face: the same 24-unit SVG path data, stroked into a canvas mask
- * which is alpha-tested onto a thin slab set into the cube's front third.
- * Ice transmits rather than blocks, so the icon reads through the frost the way
- * something frozen in a block does. The slab is alpha-tested, not transparent:
- * three.js draws transmissive surfaces from the scene with transmissive
- * materials hidden, so anything that is itself transparent would be drawn after
- * the ice and lose to its depth. An opaque, alpha-tested object is part of that
- * scene and is seen *through* the ice, which is the whole point. Swapping the
- * placeholder for real geometry later means changing only `paintInclusion` and
- * the slab it paints.
+ * **What is inside.** A real object, one per track — a trophy, a seedling, a
+ * pointer, a stack of coins, a book — built from primitives in `prizeTokens.ts`
+ * and frozen near the middle of each block. Ice transmits rather than blocks,
+ * so the item is seen *through* the frost and refracted by it, and the object
+ * is what makes each block read as its own track at a glance.
+ *
+ * Each item's meshes share one `MeshStandardMaterial`, opaque and lit, not
+ * transparent: three.js draws transmissive surfaces from the scene with
+ * transmissive materials hidden, so anything transparent would be drawn after
+ * the ice and lose to its depth. An opaque object is part of that scene and is
+ * seen through the ice, which is the whole point. The chosen block's item is
+ * also given a little emissive lift, because it sits behind less ice than the
+ * ones at the back of the ring and would otherwise look dimmer than them.
  *
  * **The ring.** The cubes orbit a vertical axis through the middle of the box,
  * on the horizontal plane y = 0:
@@ -52,7 +54,6 @@
  */
 import {
   BackSide,
-  CanvasTexture,
   Color,
   DirectionalLight,
   DoubleSide,
@@ -62,7 +63,6 @@ import {
   MeshBasicMaterial,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
-  NoColorSpace,
   NoToneMapping,
   PerspectiveCamera,
   PlaneGeometry,
@@ -75,12 +75,13 @@ import {
 } from 'three'
 import { ICE_EXTENT, buildIceGeometry, buildIceGrain } from './ice'
 import type { SnowPalette } from './snowScene'
+import { buildTrackItem, type TrackItem } from './prizeTokens'
 
-/** One track's cube. `icon` is a list of SVG path strings in a 24x24 box. */
+/** One track's cube, and the object frozen inside it. */
 export type PrizeCube = {
   name: string
   number: string
-  icon: readonly string[]
+  item: TrackItem
 }
 
 /**
@@ -96,7 +97,7 @@ export type CubePlacement = {
 }
 
 export type PrizeCubesHandle = {
-  /** Resolves once the font is in and every inclusion has been painted. */
+  /** Resolves once the font is in, so the first frame is not laid out twice. */
   ready: Promise<void>
   resize: (width: number, height: number, dpr: number) => void
   setState: (chosen: number | null, hovered: number | null) => void
@@ -134,23 +135,43 @@ const CUBE_WIDTH = RING_RADIUS * 0.19
  */
 const BLOCK_ASPECT = ICE_EXTENT.y / ICE_EXTENT.x
 /**
- * How full the box should be, as a share of its width, at the ring's widest:
- * enough air that a cube never touches an edge, tight enough that no band of
- * empty box is left above the ring.
+ * How full the box should be, as a share of its width, at the blocks' own
+ * widest point (not the ring's). Kept well under 1: the row should sit inside
+ * the section with air on either side, not run to the edges — at anything near
+ * 1 the end blocks are clipped, because the box is only as wide as the section
+ * and a block that overhangs its own centre has nowhere to go.
  */
-const FILL = 0.84
+const FILL = 0.8
+/**
+ * The same, vertically. The row is wide and short, so in a box shaped like this
+ * one width usually binds first; this is the guard for the shapes where it does
+ * not — a narrow phone, or a short wide window — so the tops of the blocks are
+ * never cropped.
+ */
+const FILL_HEIGHT = 0.86
+/**
+ * The block's depth as a share of its width — how far it reaches behind its own
+ * face. `silhouette` needs it to bound a *turned* block: yaw swings that depth
+ * out sideways, and the framing has to leave room for the widest angle the
+ * blocks ever reach, or the corners clip.
+ */
+const BLOCK_DEPTH = ICE_EXTENT.z / ICE_EXTENT.x
 /**
  * The camera's distance is solved per resize from `FILL` (see `aim`), and its
- * height is this share of that distance: a tilt that reads as a ring seen from
- * above without flattening it into a band.
+ * height is this share of that distance. A very small share is close to eye
+ * level, which is what the row wants: the five blocks sit on almost one
+ * horizontal line, and only the faintest tilt is left — just enough that the
+ * ring is a shallow ellipse rather than a straight line of overlapping ice.
+ * Turning this up again tips the side blocks up the frame, which reads as the
+ * row being skewed rather than level.
  */
-const CAMERA_TILT = 0.46
+const CAMERA_TILT = 0.11
 /**
- * Where the camera looks, in world units relative to the ring's plane. The far
- * side of the ring projects high in the frame and the near side low, so aiming
- * a touch below the plane lifts the whole ellipse into the middle of the box.
+ * Where the camera looks, in world units relative to the ring's plane. A low
+ * camera still puts the near blocks slightly below the far ones, so aiming a
+ * little below the plane centres the shallow ellipse in the box.
  */
-const CAMERA_AIM = -0.3
+const CAMERA_AIM = -0.06
 /**
  * The chosen cube: how far it comes out of the ring toward the camera, its
  * height above the ring's plane, and how much bigger it is drawn. It stops at
@@ -182,18 +203,47 @@ const EASE = 0.1
 /** Ease toward a new place on the ring, per 60 Hz frame. */
 const GLIDE = 0.12
 /** How far the chosen cube turns as it floats, in radians. */
-const TURN = { y: 0.14, x: 0.08 } as const
-/** Width and height of an inclusion's mask, in texels. */
-const INCLUSION_SIZE = 512
+const TURN = { y: 0.08, x: 0.04 } as const
+/** The sway every block's face wanders by, in radians. */
+const SWAY = { y: 0.1, x: 0.04 } as const
+/**
+ * The most a block's face ever turns away from the viewer, in radians: the
+ * sway, plus what `TURN` adds when a block is chosen. `silhouette` grows the
+ * framing by these, so a turned block still fits its box; `render` must never
+ * swing past them.
+ */
+const MAX_YAW = SWAY.y + TURN.y
+const MAX_PITCH = SWAY.x + TURN.x
+/**
+ * How far forward the frozen item sits, in the block's local units, measured
+ * from the block's centre. The block's front surface is near 0.8 and is chipped
+ * inward in places, so this leaves the deepest item (the coin stack, which
+ * leans back into its own depth) just clear of it.
+ */
+const ITEM_DEPTH = 0.2
+/**
+ * The item's size. Close to the largest that still leaves ice on every side:
+ * at 1.22 the coin stack's radius reaches z 0.72 of the block's ~0.8, and the
+ * pointer is 1.85 tall inside a 2.78-tall block. Bigger than this and the
+ * items start to fill the block, which flattens them against its faces.
+ */
+const ITEM_SCALE = 1.22
+/**
+ * How brightly an item glows from within, per unit of its own colour. High, and
+ * deliberately so: everything about this scene is stacked against the items
+ * being seen — a transmissive block in front, frost, refraction, and a shade
+ * over the blocks that are not chosen. At anything much below this the four at
+ * the back of the ring read as stains in the ice rather than as objects.
+ */
+const ITEM_EMISSIVE = 0.85
 
 type Cube = {
   group: Group
   /** The ice itself: what the shader lights and dims. */
   ice: Mesh
-  /** The icon frozen inside, on its own thin slab. */
-  inclusion: Mesh
-  mask: HTMLCanvasElement
-  texture: CanvasTexture
+  /** The object frozen inside, and the one material that shades all of it. */
+  item: Group
+  itemMaterial: MeshStandardMaterial
   uniforms: {
     uLit: { value: number }
     uDim: { value: number }
@@ -207,33 +257,6 @@ type Cube = {
   lift: number
   lit: number
   dim: number
-}
-
-/**
- * Paint one track's inclusion: the icon, stroked white on black. The mask
- * becomes the slab's `alphaMap`, and `alphaTest` turns it into a cut-out, so
- * only the strokes exist — the black background is discarded.
- */
-function paintInclusion(canvas: HTMLCanvasElement, cube: PrizeCube): void {
-  const size = INCLUSION_SIZE
-  if (canvas.width !== size) canvas.width = size
-  if (canvas.height !== size) canvas.height = size
-  const context = canvas.getContext('2d')
-  if (!context) return
-  context.fillStyle = '#000'
-  context.fillRect(0, 0, size, size)
-  context.strokeStyle = '#fff'
-  // Thicker than the button's own 1.5, because the strokes are seen through
-  // ice: hairline cuts disappear in the frost and the refraction.
-  context.lineWidth = 2.6
-  context.lineCap = 'round'
-  context.lineJoin = 'round'
-  const iconSize = size * 0.66
-  context.save()
-  context.translate((size - iconSize) / 2, (size - iconSize) / 2)
-  context.scale(iconSize / 24, iconSize / 24)
-  for (const d of cube.icon) context.stroke(new Path2D(d))
-  context.restore()
 }
 
 export function createPrizeCubes(
@@ -329,14 +352,18 @@ export function createPrizeCubes(
   scene.add(key, key.target)
 
   // One geometry and one grain map for every cube: the ice is the same ice, so
-  // nothing is rebuilt per track but the inclusion's mask.
+  // nothing is rebuilt per track but the object frozen inside it.
   const grain = buildIceGrain()
   const geometry = buildIceGeometry(22)
-  const slabGeometry = new PlaneGeometry(1, 1)
-  bin.push(grain, geometry, slabGeometry)
+  bin.push(grain, geometry)
 
   const glow = colour.horizon.clone().lerp(colour.cloud, 0.35).multiplyScalar(1.4)
-  const inclusionTint = colour.ink.clone().lerp(colour.sky, 0.28)
+  /**
+   * The items' own colour: ink pulled most of the way toward the night sky, so
+   * they read as dark shapes inside pale ice — high contrast, the way anything
+   * frozen in a block is — rather than as more ice.
+   */
+  const itemTint = colour.ink.clone().lerp(colour.sky, 0.42)
 
   const built: Cube[] = cubes.map((cube, index) => {
     const uniforms = {
@@ -345,7 +372,13 @@ export function createPrizeCubes(
     }
     const material = new MeshPhysicalMaterial({
       color: colour.cloud.clone().lerp(colour.horizon, 0.1 + (index % 3) * 0.04),
-      roughness: 0.55,
+      /*
+       * Frostier than clear, but not so frosted that what is inside dissolves.
+       * Roughness is what blurs the transmission: the specimen's 0.55 is right
+       * for a block on its own, where there is nothing behind it to lose, and
+       * far too much here — it was what turned a trophy inside into a smudge.
+       */
+      roughness: 0.14,
       roughnessMap: grain,
       metalness: 0,
       transmission: 1,
@@ -353,17 +386,27 @@ export function createPrizeCubes(
        * Thickness and attenuation are world units, so both are the specimen's
        * own numbers: this scene is built at the specimen's scale (a cube about
        * a world unit across), which is what keeps the ice bending light the
-       * way the registration section's block does.
+       * way the registration section's block does. Only the thickness is eased
+       * well off, because the item sits in the front of the block and a thinner
+       * block in front of it refracts it less.
        */
-      thickness: CUBE_WIDTH * 2 * 0.78,
-      ior: 1.31,
+      thickness: CUBE_WIDTH * 2 * 0.3,
+      /*
+       * Below the specimen's 1.31, and deliberately: at that index the chipped
+       * surface bends the item behind it so far that its outline stops being
+       * readable. Ice that is a little less dense still looks like ice, and it
+       * is the difference between five objects and five shadows.
+       */
+      ior: 1.16,
       attenuationColor: colour.horizon.clone().lerp(colour.sky, 0.25),
       attenuationDistance: CUBE_WIDTH * 2 * 3.5,
       envMap: environment.texture,
       envMapIntensity: 1.7,
       specularIntensity: 1,
       bumpMap: grain,
-      bumpScale: 2.5,
+      // Half the specimen's bump: this ice has to stay legible enough to read
+      // an object through, and heavy bump is the other thing that shreds it.
+      bumpScale: 1.2,
       side: DoubleSide,
     })
     // Light caught inside the chosen cube along its edges, so its move to the
@@ -404,41 +447,57 @@ export function createPrizeCubes(
       1 / ICE_EXTENT.z,
     )
 
-    const mask = document.createElement('canvas')
-    paintInclusion(mask, cube)
-    const texture = new CanvasTexture(mask)
-    texture.colorSpace = NoColorSpace
-    texture.anisotropy = 8
-    const inclusionMaterial = new MeshStandardMaterial({
-      color: inclusionTint,
-      roughness: 0.55,
+    /*
+     * The object frozen inside. One opaque material for the whole item — every
+     * part of a trophy or a coin stack is the same "frozen thing" — set a shade
+     * warmer than the ice so it separates from it.
+     *
+     * The emissive floor is not decoration: the item is seen *through* the ice,
+     * and the ice both refracts it and shades what is behind it. A purely lit
+     * material comes out as a smudge — worst of all at the back of the ring,
+     * where there is most ice in the way. Lighting it a little from within
+     * (which is also what light scattering in ice looks like) keeps its
+     * silhouette readable at every position on the ring.
+     */
+    const itemMaterial = new MeshStandardMaterial({
+      color: itemTint,
+      roughness: 0.42,
       metalness: 0,
-      alphaMap: texture,
-      alphaTest: 0.5,
-      side: DoubleSide,
-      emissive: inclusionTint,
-      emissiveIntensity: 0.25,
+      emissive: itemTint,
+      emissiveIntensity: ITEM_EMISSIVE,
+      envMap: environment.texture,
+      envMapIntensity: 0.9,
     })
-    const inclusion = new Mesh(slabGeometry, inclusionMaterial)
-    // A quarter of the block's width forward of its centre: inside the front
-    // third, with ice in front of it to refract.
-    inclusion.position.z = 0.24
-    // Sized to the face, not the block's box: the icon keeps its own square
-    // proportions inside a block that is taller than it is wide.
-    inclusion.scale.set(0.74, 0.74 / BLOCK_ASPECT, 1)
-    bin.push(inclusionMaterial, texture)
+    bin.push(itemMaterial)
+    const item = buildTrackItem(cube.item, itemMaterial, bin)
+    /*
+     * Forward, into the front third of the block, and centred vertically.
+     *
+     * Forward is about visibility: an item centred in the block's *depth* sits
+     * behind half of it, which is where the refraction stops resolving it —
+     * from here there is only a thin slab in front, so its outline survives.
+     * It is not pushed further, though: the block's surface is chipped inward
+     * in places, and an item that reached those places would appear to pierce
+     * the ice. `ITEM_DEPTH` is the limit the deepest item (the coin stack, which
+     * leans back into its own depth) stays within.
+     *
+     * Vertically it is centred, because `buildTrackItem` authors each item
+     * about its own middle: a lift would push the tall ones — the pointer is
+     * the tallest — up against the top of the ice.
+     */
+    item.position.set(0, 0.02, ITEM_DEPTH)
+    item.scale.setScalar(ITEM_SCALE)
 
     const group = new Group()
-    group.add(ice, inclusion)
+    group.add(ice, item)
     group.scale.setScalar(CUBE_WIDTH)
     scene.add(group)
 
     return {
       group,
       ice,
-      inclusion,
-      mask,
-      texture,
+      item,
+      itemMaterial,
       uniforms,
       // Evenly spaced around the ring, the first at the front.
       phase: (index / Math.max(1, cubes.length)) * Math.PI * 2,
@@ -480,28 +539,6 @@ export function createPrizeCubes(
    */
   let motionClock = 0
 
-  /**
-   * Point the camera at the middle of the ring, framing it to the box.
-   *
-   * The ring's widest point in the frame is x = ±RING_RADIUS (the sides of the
-   * orbit, at θ = ±π/2), so the camera's distance is whatever makes that span
-   * `FILL` of the box's width — the ring then fills the box at any size, and
-   * there is no band of empty box above or below it. Its height is a fixed
-   * share of that distance, which is the tilt that makes a horizontal orbit read
-   * as a ring rather than a line.
-   */
-  const aim = () => {
-    camera.aspect = width / height
-    const halfWidth = Math.tan((FOV * Math.PI) / 360) * (width / height)
-    const distance = RING_RADIUS / (halfWidth * FILL)
-    const eyeHeight = distance * CAMERA_TILT
-    camera.position.set(0, eyeHeight, distance)
-    camera.near = Math.max(0.1, distance * 0.1)
-    camera.far = distance + eyeHeight + 20
-    camera.lookAt(0, CAMERA_AIM, 0)
-    camera.updateProjectionMatrix()
-  }
-
   /** Project a world point into the canvas's CSS pixels, through `camera`. */
   const project = (x: number, y: number, z: number) => {
     const v = new Vector3(x, y, z).project(camera)
@@ -510,11 +547,129 @@ export function createPrizeCubes(
       y: ((1 - v.y) / 2) * height,
     }
   }
-  /** How many CSS pixels one world unit spans at a point, for a cube's edge. */
+  /** How many CSS pixels one world unit spans at a point, for a block's edge. */
   const pixelsPerUnit = (x: number, y: number, z: number) => {
     const a = project(x, y, z)
     const b = project(x + 1, y, z)
     return Math.hypot(b.x - a.x, b.y - a.y)
+  }
+
+  /**
+   * The ring's projected bounds, in the camera's CSS pixels, over a full turn.
+   *
+   * The ring turns, so the framing is set for every angle it passes through:
+   * this walks a fine sweep of ring angles, projects each block's centre at
+   * that angle, and adds its half-width and half-height in pixels. The result
+   * is the silhouette the whole animation will occupy — not the ring's circle,
+   * which no block's edge actually reaches (a block at θ = ±72° is the widest,
+   * and it overhangs its own centre besides).
+   */
+  const silhouette = () => {
+    let minX = Infinity
+    let maxX = -Infinity
+    let minY = Infinity
+    let maxY = -Infinity
+    const count = Math.max(1, cubes.length)
+    const steps = 72
+    /*
+     * The block's half-extents on screen, at the widest angle it ever turns to.
+     * A block's face is squared to the viewer (`rotation.y` cancels its angle
+     * on the orbit, see `render`), so it shows its width plus a little of its
+     * depth from the sway — the depth swings out sideways as it yaws, and the
+     * small pitch swings it out vertically. Bounding the *un*turned block would
+     * let the corners of the end blocks clip at the edges of the box, which is
+     * exactly what a wider sway used to do.
+     *
+     * `per` is measured at the block's centre, so it understates the size of
+     * the corners nearer the camera; the small `EDGE_SLACK` covers that.
+     */
+    const EDGE_SLACK = 1.04
+    const yaw = Math.cos(MAX_YAW) + BLOCK_DEPTH * Math.sin(MAX_YAW)
+    const pitch = BLOCK_ASPECT * Math.cos(MAX_PITCH) + BLOCK_DEPTH * Math.sin(MAX_PITCH)
+    const consider = (cx: number, cy: number, cz: number, scale: number) => {
+      const centre = project(cx, cy, cz)
+      const per = pixelsPerUnit(cx, cy, cz) * EDGE_SLACK
+      const halfX = scale * per * yaw
+      const halfY = scale * per * pitch
+      minX = Math.min(minX, centre.x - halfX)
+      maxX = Math.max(maxX, centre.x + halfX)
+      minY = Math.min(minY, centre.y - halfY)
+      maxY = Math.max(maxY, centre.y + halfY)
+    }
+    for (let step = 0; step < steps; step += 1) {
+      const ring = (step / steps) * Math.PI * 2
+      for (let index = 0; index < count; index += 1) {
+        const theta = ring + (index / count) * Math.PI * 2
+        consider(Math.sin(theta) * RING_RADIUS, 0, Math.cos(theta) * RING_RADIUS, CUBE_WIDTH)
+      }
+    }
+    /*
+     * And the chosen block, which leaves the ring for the front and is drawn
+     * larger: the animation is framed for the states it passes through, and the
+     * chosen one is the largest thing it ever shows.
+     */
+    consider(
+      0,
+      CHOSEN.lift,
+      RING_RADIUS + CHOSEN.forward,
+      CUBE_WIDTH * CHOSEN.scale,
+    )
+    return { minX, maxX, minY, maxY, width: maxX - minX, height: maxY - minY }
+  }
+
+  /**
+   * Point the camera at the middle of the ring and frame it to the box.
+   *
+   * Two things are solved, not guessed:
+   *
+   *   - **Distance** by bisection: place the camera, measure the silhouette, and
+   *     move until it is `FILL` of the box's width — or `FILL_HEIGHT` of its
+   *     height, whichever binds first. The near blocks project much larger than
+   *     the far ones, so the relationship between distance and apparent size is
+   *     not a simple ratio; bisection lands on it in two dozen steps, once per
+   *     resize.
+   *   - **Height** by lens offset: the tilt that makes a horizontal ring read
+   *     as a ring also pushes the near blocks low in the frame. `setViewOffset`
+   *     slides the window by however far the silhouette's centre sits from the
+   *     box's, which centres the animation without changing its scale.
+   */
+  const aim = () => {
+    camera.aspect = width / height
+    const place = (distance: number) => {
+      const eyeHeight = distance * CAMERA_TILT
+      camera.position.set(0, eyeHeight, distance)
+      camera.near = Math.max(0.1, distance * 0.1)
+      camera.far = distance + eyeHeight + 20
+      camera.lookAt(0, CAMERA_AIM, 0)
+      camera.setViewOffset(width, height, 0, 0, width, height)
+      camera.updateProjectionMatrix()
+    }
+    // Bisect the distance: nearer is too tight, farther too loose. Both axes
+    // are constraints — whichever binds first sets the size, so a short box
+    // cannot let the row run off the top or bottom either.
+    let near = Math.max(0.5, RING_RADIUS * 0.5)
+    let far = RING_RADIUS * 40
+    const targetWidth = width * FILL
+    const targetHeight = height * FILL_HEIGHT
+    for (let step = 0; step < 24; step += 1) {
+      const mid = (near + far) / 2
+      place(mid)
+      const bounds = silhouette()
+      if (bounds.width > targetWidth || bounds.height > targetHeight) near = mid
+      else far = mid
+    }
+    place((near + far) / 2)
+    // Then slide the window so the silhouette's centre is the box's centre.
+    const bounds = silhouette()
+    camera.setViewOffset(
+      width,
+      height,
+      (bounds.minX + bounds.maxX) / 2 - width / 2,
+      (bounds.minY + bounds.maxY) / 2 - height / 2,
+      width,
+      height,
+    )
+    camera.updateProjectionMatrix()
   }
 
   const ready = document.fonts
@@ -637,8 +792,10 @@ export function createPrizeCubes(
           z: Math.cos(theta) * RING_RADIUS,
         }
         // A slight bob, each cube out of phase, so the ring floats while it
-        // turns. It reads from the motion clock, so it stops with the ring.
-        const bob = Math.sin(motionClock * 0.55 + index * 1.7) * 0.05
+        // turns — kept small so the blocks stay on one line rather than drifting
+        // up and down independently. It reads from the motion clock, so it stops
+        // with the ring.
+        const bob = Math.sin(motionClock * 0.55 + index * 1.7) * 0.018
         const target = {
           x: orbit.x,
           y: bob + cube.lift * CHOSEN.lift,
@@ -666,25 +823,38 @@ export function createPrizeCubes(
         cube.group.scale.setScalar(at.scale)
 
         /*
-         * The ice's slow tumble, each cube out of phase, plus a little more turn
-         * as one is chosen. It reads from the motion clock, so it turns with the
-         * ring and stops when the ring stops. The *ice* turns, not the group:
-         * the icon stays square to the viewer, so it reads the whole time
-         * instead of swinging edge-on every few seconds.
+         * Facing. Every block's face stays square to the viewer, whichever side
+         * of the ring it is on: the yaw cancels its angle on the orbit, so the
+         * row reads as five blocks standing side by side rather than five
+         * blocks seen from different angles, the far ones turned away. Only a
+         * faint sway is left, out of phase per block, and the small extra turn
+         * a block makes as it is chosen.
+         *
+         * There is no roll, and almost no pitch: the blocks are meant to read
+         * as a level row of upright ice, so their tops stay level. A rolling
+         * wobble here — and the index-dependent yaw this replaced, which had
+         * each block showing its side by a different amount — was what made
+         * them look tilted on their own axes.
          */
-        const spin = motionClock * 0.3 + index * 1.3
-        cube.ice.rotation.y = spin + cube.lift * TURN.y
-        cube.ice.rotation.x = spin * 0.45 + cube.lift * TURN.x
-        cube.ice.rotation.z = Math.sin(motionClock * 0.22 + index * 2) * 0.04
+        const sway = Math.sin(motionClock * 0.45 + index * 1.7) * SWAY.y
+        cube.ice.rotation.y = -theta + sway + cube.lift * TURN.y
+        cube.ice.rotation.x =
+          Math.sin(motionClock * 0.37 + index * 2.3) * SWAY.x + cube.lift * TURN.x
+        cube.ice.rotation.z = 0
 
         cube.uniforms.uLit.value = cube.lit
         cube.uniforms.uDim.value = cube.dim
-        // The icon is behind ice that darkens when it is not chosen; its own
-        // tint follows, so it does not stay bright inside a dimmed cube.
-        const inclusionMaterial = cube.inclusion.material as MeshStandardMaterial
-        const shade = 1 - DIM_DEPTH * cube.dim
-        inclusionMaterial.color.copy(inclusionTint).multiplyScalar(shade)
-        inclusionMaterial.emissive.copy(inclusionTint).multiplyScalar(shade)
+        /*
+         * The item is *not* dimmed with its block, deliberately. Dimming the
+         * ice already darkens what is seen through it, and dimming the item on
+         * top of that is two layers of shading over the same object — which is
+         * what left the four unchosen items unreadable. It keeps its own value
+         * instead, and is lit from within, so it stays legible as the block it
+         * is frozen in recedes and the chosen one comes forward.
+         */
+        cube.itemMaterial.color.copy(itemTint)
+        cube.itemMaterial.emissive.copy(itemTint)
+        cube.itemMaterial.emissiveIntensity = ITEM_EMISSIVE + cube.lit * 0.5
 
         // Where that puts it on the canvas, for the button that sits on it.
         // The block's local box is 2 wide and 2 * BLOCK_ASPECT tall, so those
