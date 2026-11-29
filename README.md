@@ -43,7 +43,7 @@ film finish. On load the scene washes in from the page ground while the camera s
 high above (about three seconds; phones and degraded quality tiers, which skip
 post-processing, get the settle without the wash); scrolling pulls it back toward the skyline, and in the
 last stretch a diagonal "ice cut" edge rises over it, as igloo.inc cuts between scenes,
-cutting the scene away so the page's own ground shows through. A "Scroll down to discover"
+cutting the scene away so the page's own ground shows through. A "Scroll down"
 hint leaves on the first scroll, and on wide screens the facts panel beside the headline
 grows (up to 1.8x, as room allows) into the cut, with the headline kept level with its
 middle. Below the hero,

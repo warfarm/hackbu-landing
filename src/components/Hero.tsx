@@ -123,7 +123,7 @@ const HEADER_HEIGHT = 80
 const EVENT_YEAR = HACKATHON_DATES.start.slice(0, 4)
 
 /** The lockup's eyebrow, also etched into the snow above the logo. */
-const EYEBROW = "Binghamton University's Premier Hackathon"
+const EYEBROW = "Binghamton's student-run hackathon"
 const DATES_WITHOUT_YEAR = HACKATHON_DATES.short.replace(/,?\s*\d{4}$/, '')
 
 /** Midnight UTC of the first day, as a plain calendar date. */
@@ -497,7 +497,7 @@ export function Hero() {
           className="pointer-events-none absolute top-24 right-6 z-10 sm:right-8 lg:right-[max(2rem,calc(50vw-58rem))] motion-reduce:hidden"
         >
           <p className="text-ink bg-frost animate-intro-rise px-2 py-1 text-[0.6875rem] font-medium tracking-[0.12em] uppercase [animation-delay:1.4s]">
-            {'// Scroll down to discover '}
+            {'// Scroll down '}
             <span className="motion-safe:animate-hint-bob inline-block">↓</span>
           </p>
         </m.div>
@@ -577,7 +577,7 @@ export function Hero() {
                 tone="register"
                 className="mt-[min(0.875rem,1.8dvh)] w-full py-[min(0.875rem,1.9dvh)]"
               >
-                Register now
+                Register
               </ButtonLink>
             </m.div>
           </div>

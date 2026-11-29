@@ -9,12 +9,6 @@ import {
 
 const EMAIL_ON_FROST = `${LINK_ON_FROST} underline underline-offset-4`
 
-/** Portrait frame: the panel reads as the empty slot. */
-const PHOTO_ON_CLOUD = 'aspect-[4/5] w-full hud-panel border'
-
-/** Portrait frame inside a band: the same panel treatment. */
-const PHOTO_ON_FROST = 'aspect-[4/5] w-full hud-panel border'
-
 const SENIOR_ORGANIZERS: {
   role: string
   name: string
@@ -74,10 +68,10 @@ const ORGANIZERS = [
 ] as const
 
 /**
- * The organizer rosters at the bottom of the About us page — the leadership
- * band on frost, the rest of the team on cloud — ported from the retired
- * Organizers page. The senior grid is one column denser than it was there
- * (lg:grid-cols-4, not 3), so the leadership portraits sit smaller on the page.
+ * The organizer rosters, first thing on the About us page after the intro: the
+ * senior organizers, then the rest of the team. Every portrait is frozen into
+ * a slab of ice (`.ice-portrait` in src/index.css); the seniors get a larger
+ * slab with a name plate frozen to its foot, the team a smaller one.
  *
  * `/about#organizers` lands here; ContactSection and the sponsors page link to
  * it via ORGANIZERS_ANCHOR in src/lib/links.ts.
@@ -85,40 +79,35 @@ const ORGANIZERS = [
 export function OrganizersSection() {
   return (
     <>
-      <Section
-        id="organizers"
-        labelledBy="senior-organizers-title"
-      >
+      <Section id="organizers" labelledBy="senior-organizers-title">
         <Reveal>
           <SectionHeader
             eyebrow="Leadership"
             titleId="senior-organizers-title"
-            title="Senior organizers."
-            lede="Organizers help out at workshops and run the hackathon. Reach out if you want to get involved — we’re a small student team and glad to hear from you."
+            title="Senior organizers"
+            lede="These six run the club and the hackathon. Email any of them if you want to help out or just have a question."
           />
         </Reveal>
 
         <RevealGroup
           as="ul"
-          className="mt-10 grid gap-x-5 gap-y-8 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4"
+          className="mt-12 grid gap-x-6 gap-y-12 sm:grid-cols-2 md:grid-cols-3 2xl:grid-cols-6"
         >
           {SENIOR_ORGANIZERS.map((person) => (
             <RevealItem as="li" key={person.name}>
-              <OrganizerPhoto
-                photo={ORGANIZER_PHOTOS[person.photo]}
-                className={PHOTO_ON_FROST}
-                lazy
-              />
-              <Eyebrow className="mt-4">{person.role}</Eyebrow>
-              <p className="font-display text-display-md text-ink mt-2 font-semibold">
-                {person.name}
-              </p>
-              {person.email ? (
-                <MailLink
-                  email={person.email}
-                  className={`${EMAIL_ON_FROST} text-caption mt-2 inline-block`}
-                />
-              ) : null}
+              <OrganizerPhoto photo={ORGANIZER_PHOTOS[person.photo]} lazy />
+              <div className="ice-plate">
+                <Eyebrow>{person.role}</Eyebrow>
+                <p className="font-display text-display-md text-ink mt-2 font-semibold">
+                  {person.name}
+                </p>
+                {person.email ? (
+                  <MailLink
+                    email={person.email}
+                    className={`${EMAIL_ON_FROST} text-caption mt-2 inline-block break-all`}
+                  />
+                ) : null}
+              </div>
             </RevealItem>
           ))}
         </RevealGroup>
@@ -138,21 +127,22 @@ export function OrganizersSection() {
         <div className="relative">
           <Reveal>
             <SectionHeader
-              eyebrow="The team"
+              eyebrow="The rest of the team"
               titleId="organizers-title"
-              title="Organizers."
+              title="Organizers"
+              lede="They staff the Monday workshops and put in the hours that make the hackathon happen."
             />
           </Reveal>
 
           <RevealGroup
             as="ul"
-            className="mt-10 grid gap-x-5 gap-y-8 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5"
+            className="mt-12 grid grid-cols-2 gap-x-5 gap-y-10 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5"
           >
             {ORGANIZERS.map((person) => (
               <RevealItem as="li" key={person.name}>
                 <OrganizerPhoto
                   photo={ORGANIZER_PHOTOS[person.photo]}
-                  className={PHOTO_ON_CLOUD}
+                  size="sm"
                   lazy
                 />
                 <p className="font-display text-display-md text-ink mt-4 font-semibold">
@@ -168,38 +158,39 @@ export function OrganizersSection() {
 }
 
 /**
- * Portrait slot matching the About / Sponsors figure treatment. When `ready` is
- * false, the fill is the placeholder — no broken `<img>` requests. Border and
- * fill come from `className` so the slot stays visible on both cloud and frost.
+ * A portrait frozen in ice. When `ready` is false the window shows bare ice
+ * and a screen-reader note, with no broken `<img>` request.
  */
 function OrganizerPhoto({
   photo,
   lazy = false,
-  className = '',
+  size = 'md',
 }: {
   photo: OrganizerPhotoData
   lazy?: boolean
-  className?: string
+  size?: 'md' | 'sm'
 }) {
   return (
-    <figure className={`overflow-hidden rounded-2xl ${className}`}>
-      {photo.ready ? (
-        <picture>
-          <source type="image/avif" srcSet={photo.avif} />
-          <source type="image/webp" srcSet={photo.webp} />
-          <img
-            src={photo.jpg}
-            alt={photo.alt}
-            width={photo.width}
-            height={photo.height}
-            decoding="async"
-            loading={lazy ? 'lazy' : undefined}
-            className="h-full w-full object-cover"
-          />
-        </picture>
-      ) : (
-        <span className="sr-only">Photo coming soon</span>
-      )}
+    <figure className="ice-portrait" data-size={size}>
+      <div className="ice-portrait__window">
+        {photo.ready ? (
+          <picture>
+            <source type="image/avif" srcSet={photo.avif} />
+            <source type="image/webp" srcSet={photo.webp} />
+            <img
+              src={photo.jpg}
+              alt={photo.alt}
+              width={photo.width}
+              height={photo.height}
+              decoding="async"
+              loading={lazy ? 'lazy' : undefined}
+              className="h-full w-full object-cover"
+            />
+          </picture>
+        ) : (
+          <span className="sr-only">Photo coming soon</span>
+        )}
+      </div>
     </figure>
   )
 }

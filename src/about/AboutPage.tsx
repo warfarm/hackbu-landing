@@ -16,9 +16,10 @@ import { PhotoCarousel } from './PhotoCarousel'
 import { OrganizersSection } from './OrganizersSection'
 
 /**
- * About us — who we are (with the organizers' group photo), the weekly
- * workshops together with the event calendar, and the organizer rosters at the
- * bottom. This page absorbed the retired Schedule and Organizers pages.
+ * About us, in the order a visitor wants it: a short intro with the group
+ * photo, then the people (senior organizers and the team, each portrait frozen
+ * in ice), then what the club does: the Monday workshops and the event
+ * calendar. This page absorbed the retired Schedule and Organizers pages.
  *
  * The tree sits inside one `<LazyMotion features={domAnimation} strict>`, for
  * the reason written out in `src/App.tsx`: every `<Reveal>` below renders `m.*`
@@ -60,47 +61,59 @@ export function AboutPage() {
                     id="about-page-title"
                     className="font-display text-display-lg text-ink mt-4 font-semibold text-balance"
                   >
-                    The team behind the hackathon
+                    A few Binghamton students who like building things
                   </h1>
                   <p className="text-lede text-ink mt-5">
-                    We host Binghamton University's annual hackathon, organizing, planning, and collaborating with various on campus and off campus partners. Between hackathons we run weekly workshops on campus, open to every major.
+                    HackBU runs Binghamton's hackathon once a year, and in
+                    between we hold a workshop most Mondays. Anyone can come, whatever
+                    their major.
                   </p>
                   <p className="text-lede text-ink mt-5">
-                    Experience isn’t necessary — many of our members started with little to no programming. Wanna help organize? Reach out to{' '}
+                    You don't need to know how to code. Plenty of us showed up
+                    as beginners. If you'd like to help organize, say hi to{' '}
                     <a href="#organizers" className={INLINE_LINK}>
-                      an organizer
+                      one of the organizers
                     </a>{' '}
-                    or shoot us an email.
+                    or email us.
                   </p>
                 </header>
               </Reveal>
 
               <Reveal delay={0.1}>
-                <figure className="border-ink/20 mx-auto aspect-[4/3] w-full max-w-lg overflow-hidden rounded-2xl border md:max-w-none">
-                  <picture>
-                    <source
-                      type="image/avif"
-                      srcSet={ORGANIZERS_TEAM_PHOTO.avif}
-                    />
-                    <source
-                      type="image/webp"
-                      srcSet={ORGANIZERS_TEAM_PHOTO.webp}
-                    />
-                    <img
-                      src={ORGANIZERS_TEAM_PHOTO.jpg}
-                      alt={ORGANIZERS_TEAM_PHOTO.alt}
-                      width={ORGANIZERS_TEAM_PHOTO.width}
-                      height={ORGANIZERS_TEAM_PHOTO.height}
-                      decoding="async"
-                      className="h-full w-full object-cover object-center"
-                    />
-                  </picture>
+                <figure className="ice-portrait mx-auto w-full max-w-lg md:max-w-none">
+                  <div
+                    className="ice-portrait__window"
+                    style={{ aspectRatio: '4 / 3' }}
+                  >
+                    <picture>
+                      <source
+                        type="image/avif"
+                        srcSet={ORGANIZERS_TEAM_PHOTO.avif}
+                      />
+                      <source
+                        type="image/webp"
+                        srcSet={ORGANIZERS_TEAM_PHOTO.webp}
+                      />
+                      <img
+                        src={ORGANIZERS_TEAM_PHOTO.jpg}
+                        alt={ORGANIZERS_TEAM_PHOTO.alt}
+                        width={ORGANIZERS_TEAM_PHOTO.width}
+                        height={ORGANIZERS_TEAM_PHOTO.height}
+                        decoding="async"
+                        className="h-full w-full object-cover object-center"
+                      />
+                    </picture>
+                  </div>
                 </figure>
               </Reveal>
             </div>
           </Section>
 
           <SnowdriftDivider variant="drift-a" />
+
+          <OrganizersSection />
+
+          <SnowdriftDivider variant="cloud-to-frost" />
 
           <Section
             id="workshops"
@@ -117,17 +130,15 @@ export function AboutPage() {
 
               <Reveal delay={0.1}>
                 <SectionHeader
-                  eyebrow="Every week"
+                  eyebrow="Mondays, 7:30 PM"
                   titleId="workshops-title"
-                  title="Weekly workshops and events"
-                  lede="Our main recurring event is our weekly workshop, held every Monday at 7:30 PM. We also have occasional special events on other days, sometimes in collaboration with other computer science groups on campus."
+                  title="Weekly workshops"
+                  lede="Every Monday evening we build something together. One week it's a website, the next it's a mobile app. We've worked with Python, PyTorch, HTML/CSS and SQL."
                 />
                 <p className="text-lede text-ink mt-5 max-w-2xl">
-                  Each week we walk through building something hands-on — web
-                  development one week, mobile the next — covering tools like
-                  Python, PyTorch, HTML/CSS, and SQL. There’s no application and
-                  no dues, organizers are in the room the whole time, and no
-                  experience is required.
+                  There's no sign-up and no dues, and organizers stay in the
+                  room the whole time. Every so often we run a one-off event on
+                  another day, sometimes with other CS clubs on campus.
                 </p>
               </Reveal>
             </div>
@@ -136,9 +147,9 @@ export function AboutPage() {
               <div id="calendar" className="mt-16 scroll-mt-24 sm:mt-20">
                 <Eyebrow>Calendar</Eyebrow>
                 <p className="text-lede text-ink mt-4 max-w-2xl">
-                  Weekly workshops and special events live on the HackBU
-                  calendar. Times and locations may change — check here for the
-                  latest.
+                  Workshops and one-off events are all on this calendar. Times
+                  and rooms do change now and then, so check it before you
+                  head over.
                 </p>
                 <div className="hud-panel mt-8 overflow-hidden rounded-2xl border">
                   <iframe
@@ -162,7 +173,7 @@ export function AboutPage() {
                   Add to Google Calendar
                 </ExternalLink>
                 <p className="text-caption text-ink mt-4">
-                  Subscribe so events show up in your Google account.
+                  Subscribe and events show up in your Google account.
                 </p>
               </RevealItem>
 
@@ -175,16 +186,13 @@ export function AboutPage() {
                   Add with iCalendar
                 </ExternalLink>
                 <p className="text-caption text-ink mt-4">
-                  Works with Apple Calendar, Outlook, and other apps that take
-                  an .ics link.
+                  Works with Apple Calendar, Outlook, and anything else that
+                  takes an .ics link.
                 </p>
               </RevealItem>
             </RevealGroup>
           </Section>
 
-          <SnowdriftDivider variant="cloud-to-frost" />
-
-          <OrganizersSection />
         </main>
 
         <SnowdriftDivider variant="cloud-to-frost" />
