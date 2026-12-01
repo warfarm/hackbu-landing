@@ -1,15 +1,15 @@
 import { useId, useRef, useState, type KeyboardEvent } from 'react'
 import { Eyebrow, Section, SectionHeader } from '../Layout'
 import { Reveal } from '../Reveal'
-import { IceWallCanvas } from '../../three/IceWallCanvas'
-import type { WallBrick } from '../../three/iceWall'
+import { PrizeCubesCanvas } from '../../three/PrizeCubesCanvas'
+import type { PrizeCube } from '../../three/prizeCubes'
+import type { TrackItem } from '../../three/prizeTokens'
 
 /**
- * "Prize tracks" — last year's five categories as a wall of ice blocks, laid
- * the way an igloo's courses are: two blocks on top, three below, each top
- * block bridging the joint beneath it. Each block names a track; choosing one
- * brings it out in front of the wall, dims the others, and shows the track in
- * full in the panel beside the wall.
+ * "Prize tracks" — last year's five categories, one cube of ice each, floating
+ * on a circle with the track's icon frozen inside. Choosing a cube sends it to
+ * the middle of the ring, dims the four still on the circle, and shows the
+ * track in full in the panel beside the ring.
  *
  * **What the copy is.** The five tracks and their wording come from HackBU
  * 2026 — the event-information post on hackbu.org
@@ -22,28 +22,40 @@ import type { WallBrick } from '../../three/iceWall'
  * had no qualifying winner in 2026 (four winners across five tracks on the
  * Devpost gallery), and says so, as an invitation.
  *
- * **Semantics.** The wall is a tab list and the panel its one tab panel
- * (WAI-ARIA tabs, automatic activation): Tab reaches the chosen block, the
- * arrow keys, Home and End move between blocks and show each as they land,
- * and Tab again moves into the panel. A pointer just clicks. The first track
- * is chosen from the start, so the panel is never empty, and the prerendered
- * HTML already holds it.
+ * **Semantics.** The ring is a tab list and the panel its one tab panel
+ * (WAI-ARIA tabs, automatic activation): Tab reaches the chosen cube, the
+ * arrow keys, Home and End move between cubes and show each as they land, and
+ * Tab again moves into the panel. A pointer just clicks. Nothing is chosen at
+ * first, so the ring opens idling with no panel; the first cube is the tab
+ * stop, so the list is still reachable by keyboard. Choosing the cube at the
+ * front again — or pressing Escape — releases it, and the ring turns on.
  *
- * **Look.** Where WebGL runs, the blocks are real 3D ice
- * (src/three/iceWall.ts, booted by <IceWallCanvas>): frosted blocks with
- * depth, lit like the section scenes, each track's icon, number and name
- * etched into its face, the chosen block out in front of the wall, its ice
- * lit softly from inside (the lettering left dark), and the others dimmed.
- * The buttons stay on top as the controls, their own look
- * dropped (`.ice-wall[data-3d]` in src/index.css) once the scene draws.
- * Before that, and without WebGL or under forced colours, the blocks are
- * pure CSS — layered gradients of `cloud`, `frost` and `horizon` for the
- * ice, pale striations, a bevel of inset shadows and chamfered corners — in
- * the `.ice-*` block of src/index.css. Text on them is
- * `ink` and stays above 4.5:1 on the darkest part of the gradient. The chosen
- * block rises and gets an `ink` ring, and the panel's text rises in; both
- * are transforms, and both are dropped under reduced motion (in CSS, so the
- * prerendered page already obeys it), where the ring alone shows the choice.
+ * **Look.** Where WebGL runs, each cube is real 3D ice
+ * (src/three/prizeCubes.ts, booted by <PrizeCubesCanvas>): the same chipped
+ * block and transmissive material as the registration section's specimen, with
+ * a real object frozen inside it — a trophy, a seedling, a pointer, a coin
+ * stack, a book, built in src/three/prizeTokens.ts — and the ring turning
+ * slowly and forever. The chosen cube leaves its place on the circle for the
+ * ring's centre, comes toward the viewer and lights from within; the other four
+ * dim and keep turning. The buttons stay on top as the controls, their own look
+ * dropped (`.ice-cubes[data-3d]` in src/index.css) once the scene draws. Before
+ * that, and without WebGL or under forced colours, the buttons are pure CSS —
+ * layered gradients of `cloud`, `frost` and `horizon` for the ice, pale
+ * striations, a bevel of inset shadows and chamfered corners — in the `.ice-*`
+ * block of src/index.css, with a line drawing of the track's subject on the
+ * face standing in for the object inside. Text on them is `ink` and stays above
+ * 4.5:1 on the darkest part of the gradient. The chosen button slides to the
+ * centre and gets an `ink` ring, and the panel's text rises in; the slide is
+ * `left`/`top`, because the scene measures buttons by their layout offsets —
+ * which is also why a hover, a transform, never moves a cube. All of it is
+ * dropped under reduced motion (in CSS, so the prerendered page already obeys
+ * it), where every cube sits still and the ring shows the choice.
+ *
+ * **The ring, geometrically.** `.ice-courses` is a square (capped at 32rem and
+ * centred), and the five buttons are absolutely positioned on it: equal angles
+ * from the top, and a cube width small enough that no cube crosses the box's
+ * edge. That square is what makes the "circle" a circle at any width, and it is
+ * what a cube's angle is read from when it is sent to the centre.
  */
 
 type TrackTag = 'sponsored' | 'unclaimed'
@@ -60,7 +72,10 @@ type Track = {
   /** The full description, in the panel. */
   description: string
   tag?: TrackTag
+  /** The glyph on the button, for the CSS (no-WebGL) ice. */
   icon: TrackIconName
+  /** What is frozen inside the cube, in the 3D scene. */
+  item: TrackItem
 }
 
 /**
@@ -74,6 +89,7 @@ const TRACKS: readonly Track[] = [
     name: 'Overall',
     kicker: 'No theme, and every team is eligible',
     icon: 'trophy',
+    item: 'trophy',
     description:
       'Awarded to the best-scoring project of the weekend. There’s no theme, so build whatever you like — every team is eligible.',
   },
@@ -82,6 +98,7 @@ const TRACKS: readonly Track[] = [
     name: 'Beginner',
     kicker: 'Everyone’s first hackathon',
     icon: 'sprout',
+    item: 'sprout',
     description:
       'For teams where this is every member’s first hackathon and everyone is an undergraduate. The best-scoring of those teams takes it, so you’re up against people who are new to this too.',
   },
@@ -90,6 +107,7 @@ const TRACKS: readonly Track[] = [
     name: 'User Interface',
     kicker: 'Creative interfaces and experiences',
     icon: 'interface',
+    item: 'cursor',
     tag: 'sponsored',
     description:
       'For creative, unique and innovative interfaces and experiences. Judges nominate projects for this track, so if the interface is the point of yours, say so in your demo.',
@@ -99,6 +117,7 @@ const TRACKS: readonly Track[] = [
     name: 'Personal Finance',
     kicker: 'Money tools and financial literacy',
     icon: 'coin',
+    item: 'coin',
     tag: 'sponsored',
     description:
       'For projects that teach people about money, or are a personal finance tool in their own right — an automatic receipt scanner, anyone? Judges nominate projects for it, so make the money angle clear when you demo.',
@@ -108,6 +127,7 @@ const TRACKS: readonly Track[] = [
     name: 'Harpur',
     kicker: 'Teams mostly from outside Watson',
     icon: 'book',
+    item: 'book',
     tag: 'unclaimed',
     description:
       'For teams made up mostly of students from outside the Watson College of Engineering: if more than half your team is from another college, you’re eligible automatically. No team claimed it last year — yours could be the first.',
@@ -128,24 +148,26 @@ const CRITERIA = [
   'Technical complexity',
 ] as const
 
-/** Which course each block sits in, top first; the grid places them. */
-const COURSE: Record<string, 'top' | 'bottom'> = {
-  overall: 'top',
-  beginner: 'top',
-  'user-interface': 'bottom',
-  'personal-finance': 'bottom',
-  harpur: 'bottom',
-}
-
 export function PrizeTracksSection() {
   const baseId = useId()
-  const [chosen, setChosen] = useState(0)
-  /** True while the 3D wall is drawing (never in the prerender). */
-  const [wall3d, setWall3d] = useState(false)
+  /**
+   * The chosen track's index, or null when nothing is chosen. Null is where it
+   * starts, and the ring's resting state: it turns on its own and no panel is
+   * open until a cube is picked.
+   */
+  const [chosen, setChosen] = useState<number | null>(null)
+  /** True while the 3D cubes are drawing (never in the prerender). */
+  const [cubes3d, setCubes3d] = useState(false)
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([])
-  const wallRef = useRef<HTMLDivElement>(null)
+  const rowRef = useRef<HTMLDivElement>(null)
   const panelId = `${baseId}-panel`
   const tabId = (index: number) => `${baseId}-tab-${index}`
+
+  /** Choose a track, or release the ring if the chosen cube is clicked again. */
+  function select(index: number) {
+    setChosen((current) => (current === index ? null : index))
+    tabRefs.current[index]?.focus()
+  }
 
   function choose(index: number) {
     const next = (index + TRACKS.length) % TRACKS.length
@@ -169,14 +191,17 @@ export function PrizeTracksSection() {
       case 'End':
         choose(TRACKS.length - 1)
         break
+      case 'Escape':
+        // Releases the ring, the same as clicking the chosen cube again.
+        setChosen(null)
+        break
       default:
         return
     }
     event.preventDefault()
   }
 
-  const track = TRACKS[chosen]
-  if (!track) return null
+  const track = chosen === null ? null : TRACKS[chosen]
 
   return (
     <Section id="prizes" labelledBy="prizes-title">
@@ -189,91 +214,85 @@ export function PrizeTracksSection() {
         />
       </Reveal>
 
-      <Reveal delay={0.05} className="mt-10 sm:mt-14">
-        <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-14">
-          <div className="ice-wall" data-3d={wall3d ? '' : undefined}>
-            <IceWallCanvas
-              bricks={BRICKS}
-              chosen={chosen}
-              wallRef={wallRef}
-              onReady={setWall3d}
-            />
-            {/* The igloo's dome, surveyed over the wall. Decorative. */}
-            <svg
-              aria-hidden="true"
-              focusable="false"
-              className="ice-dome"
-              viewBox="0 0 600 200"
-              preserveAspectRatio="none"
-            >
-              <path d="M8 198 C 40 30, 560 30, 592 198" />
-              <path d="M300 34 v10 M150 72 l4 9 M450 72 l-4 9 M64 132 l8 6 M536 132 l-8 6" />
-            </svg>
-            <div
-              ref={wallRef}
-              role="tablist"
-              aria-label="Prize tracks"
-              aria-orientation="horizontal"
-              className="ice-courses"
-            >
-              {TRACKS.map((item, index) => {
-                const selected = index === chosen
-                return (
-                  <button
-                    key={item.id}
-                    ref={(element) => {
-                      tabRefs.current[index] = element
-                    }}
-                    id={tabId(index)}
-                    type="button"
-                    role="tab"
-                    aria-selected={selected}
-                    aria-controls={panelId}
-                    tabIndex={selected ? 0 : -1}
-                    data-course={COURSE[item.id] ?? 'bottom'}
-                    data-chosen={selected ? '' : undefined}
-                    onClick={() => setChosen(index)}
-                    onKeyDown={(event) => handleKeyDown(event, index)}
-                    className="ice-brick text-ink cursor-pointer text-left"
-                  >
-                    <span className="flex items-start justify-between gap-3">
-                      <TrackIcon name={item.icon} />
-                      <span aria-hidden="true" className="text-[0.6875rem] font-medium tracking-[0.12em]">
-                        {String(index + 1).padStart(2, '0')}
-                      </span>
+      <Reveal delay={0.05} className="mt-8 sm:mt-10">
+        <div className="ice-cubes" data-3d={cubes3d ? '' : undefined}>
+          <PrizeCubesCanvas
+            cubes={CUBES}
+            chosen={chosen}
+            rowRef={rowRef}
+            onReady={setCubes3d}
+          />
+          <div
+            ref={rowRef}
+            role="tablist"
+            aria-label="Prize tracks"
+            aria-orientation="horizontal"
+            className="ice-courses"
+          >
+            {TRACKS.map((item, index) => {
+              const selected = index === chosen
+              return (
+                <button
+                  key={item.id}
+                  ref={(element) => {
+                    tabRefs.current[index] = element
+                  }}
+                  id={tabId(index)}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  aria-controls={track ? panelId : undefined}
+                  tabIndex={selected || (chosen === null && index === 0) ? 0 : -1}
+                  data-chosen={selected ? '' : undefined}
+                  onClick={() => select(index)}
+                  onKeyDown={(event) => handleKeyDown(event, index)}
+                  className="ice-brick text-ink cursor-pointer text-left"
+                >
+                  <span className="flex items-start justify-between gap-3">
+                    <TrackIcon name={item.icon} />
+                    <span aria-hidden="true" className="text-[0.6875rem] font-medium tracking-[0.12em]">
+                      {String(index + 1).padStart(2, '0')}
                     </span>
-                    <span className="mt-auto block pt-4">
-                      <span className="block text-[0.6875rem] font-medium tracking-[0.12em] uppercase">
-                        Best
-                      </span>
-                      <span className="font-display block text-lg leading-tight font-semibold sm:text-xl">
-                        {item.name}
-                      </span>
+                  </span>
+                  <span className="mt-auto block pt-4">
+                    <span className="block text-[0.6875rem] font-medium tracking-[0.12em] uppercase">
+                      Best
                     </span>
-                  </button>
-                )
-              })}
-            </div>
+                    <span className="font-display block text-lg leading-tight font-semibold sm:text-xl">
+                      {item.name}
+                    </span>
+                  </span>
+                </button>
+              )
+            })}
           </div>
+        </div>
 
+        {/*
+         * The chosen track, under the ring: the cube at the front of the ring
+         * and this panel are the same answer, so they sit on the same axis.
+         * With nothing chosen there is no panel at all — the ring is idling, and
+         * a hint says how to open one.
+         */}
+        {track ? (
           <div
             id={panelId}
             role="tabpanel"
-            aria-labelledby={tabId(chosen)}
+            aria-labelledby={tabId(chosen ?? 0)}
             tabIndex={0}
-            className="hud-panel bg-frost focus-visible:outline-ink p-6 focus-visible:outline-2 focus-visible:outline-offset-4 sm:p-8"
+            className="hud-panel bg-frost focus-visible:outline-ink mx-auto mt-10 max-w-3xl p-6 focus-visible:outline-2 focus-visible:outline-offset-4 sm:p-8"
           >
             {/*
              * Keyed, so each new track rises in. Gated in CSS, not with the
-             * hook: the hook cannot answer before hydration, and the first
-             * panel is in the prerendered HTML.
+             * hook: the hook cannot answer before hydration, and under reduced
+             * motion the panel must not animate in on the first choice either.
              */}
             <div
               key={track.id}
               className="animate-intro-rise motion-reduce:animate-none"
             >
               <p className="hud-label text-eyebrow text-ink font-medium uppercase">
-                Track {String(chosen + 1).padStart(2, '0')} / {String(TRACKS.length).padStart(2, '0')}
+                Track {String((chosen ?? 0) + 1).padStart(2, '0')} / {String(TRACKS.length).padStart(2, '0')}
               </p>
               <h3 className="font-display text-ink mt-4 text-2xl leading-tight font-semibold sm:text-3xl">
                 Best {track.name}
@@ -289,7 +308,12 @@ export function PrizeTracksSection() {
               <p className="text-body text-ink mt-5">{track.description}</p>
             </div>
           </div>
-        </div>
+        ) : (
+          <p className="text-caption text-ink mx-auto mt-10 max-w-3xl text-center">
+            Choose a cube to see what its track is about. Choose it again to let
+            the ring turn.
+          </p>
+        )}
 
         <div className="mt-10">
           <Eyebrow>What judges scored in 2026</Eyebrow>
@@ -315,9 +339,9 @@ export function PrizeTracksSection() {
 
 /**
  * One small line drawing per track, as SVG path data in a 24-unit box — the
- * button draws them as <path>s, and the 3D wall etches the same strokes into
- * its ice. (The rectangle and the circle are written out as paths so both can
- * share them.) Decorative.
+ * button draws them as <path>s, standing in for the object frozen in the ice
+ * when there is no WebGL. (The rectangle and the circle are written out as paths
+ * so both can share them.) Decorative.
  */
 const ICON_SHAPES: Record<TrackIconName, readonly string[]> = {
   trophy: [
@@ -350,13 +374,11 @@ const ICON_SHAPES: Record<TrackIconName, readonly string[]> = {
   ],
 }
 
-/** The 3D wall's blocks: the tracks again, as the scene needs them. */
-const BRICKS: readonly WallBrick[] = TRACKS.map((track, index) => ({
+/** The 3D scene's cubes: the tracks again, as the scene needs them. */
+const CUBES: readonly PrizeCube[] = TRACKS.map((track, index) => ({
   name: track.name,
   number: String(index + 1).padStart(2, '0'),
-  kicker: 'Best',
-  icon: ICON_SHAPES[track.icon],
-  capped: COURSE[track.id] === 'top',
+  item: track.item,
 }))
 
 function TrackIcon({ name }: { name: TrackIconName }) {

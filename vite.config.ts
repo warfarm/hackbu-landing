@@ -226,8 +226,8 @@ function manualChunks(id: string): string | undefined {
   // three.js is the one dependency that must NOT ride in `vendor`: that chunk
   // is on every page's critical path, and three is ~142 KB gzipped that only
   // the 3D scenes need. Named on its own it is reachable solely through
-  // `src/three/snowScene.ts` and `src/three/iceWall.ts`, which <SnowCanvas>
-  // and <IceWallCanvas> import dynamically, so it is fetched in the browser
+  // `src/three/snowScene.ts` and `src/three/prizeCubes.ts`, which <SnowCanvas>
+  // and <PrizeCubesCanvas> import dynamically, so it is fetched in the browser
   // the first time a scene nears the viewport and never by the prerender.
   if (path.includes('/node_modules/three/')) return 'three'
   if (path.includes('/node_modules/')) return 'vendor'
