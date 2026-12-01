@@ -266,8 +266,8 @@ export function SnowCanvas({
         // multisampled buffer, so a multisampled canvas under it would only
         // hold memory (about 80 MB at 1.5x on a 1440-wide window). Phones
         // skip post-processing and draw straight to the canvas: they keep it.
-        // (A desktop GPU that falls behind drops the post-processing too, and
-        // then draws without antialiasing: a cost it is already shedding.)
+        // (A desktop GPU that falls behind drops only the bloom, and keeps
+        // drawing through that multisampled buffer.)
         // A section's block of ice is soft-edged and feathered into the page:
         // at 1.5x and up its pixels are small enough to go without, which
         // saves about 20 MB on a 2x screen. Fixed when the context is made: a

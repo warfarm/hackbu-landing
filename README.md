@@ -40,8 +40,8 @@ screens see the scene but cannot brush: a drag scrolls the page. The snow is one
 the brush mask, a drift texture and the logo itself, lit by a low raking sun and the sky
 (an environment map made from the sky shader), with snow glints, ground mist, bloom and a
 film finish. On load the scene washes in from the page ground while the camera settles from
-high above (about three seconds; phones and degraded quality tiers, which skip
-post-processing, get the settle without the wash); scrolling pulls it back toward the skyline, and in the
+high above (about three seconds; phones, which skip post-processing, get the settle
+without the wash); scrolling pulls it back toward the skyline, and in the
 last stretch a diagonal "ice cut" edge rises over it, as igloo.inc cuts between scenes,
 cutting the scene away so the page's own ground shows through. A "Scroll down to discover"
 hint leaves on the first scroll, and on wide screens the facts panel beside the headline

@@ -27,9 +27,10 @@ build.
 - **1x:** the hero and the ice block are unchanged: the hero to within one 8-bit level
   (SSIM 0.9994), the ice block pixel for pixel.
 - **Prize wall:** unchanged (0.99992).
-- **2x:** the ice block is the one visible change (0.994–0.996). Its refraction is now
-  sized to the CSS box, so it is exactly as soft as on a 1x screen, and its edge is not
-  multisampled.
+- **Above 1x:** the ice block is the one visible change (0.994–0.996 at 2x). Its
+  refraction is now sized to the CSS box, so it is exactly as soft as on a 1x screen: about
+  1.2x softer than before at 125% scaling, 1.4x at 150% and 1.6x at 2x. At 1.5x and up its
+  edge is also not multisampled.
 - **Phones:** the hero is unchanged and the ice block scores 0.9991.
 
 The crops beside this report show before, after and the difference ×6, at the spot where
@@ -75,7 +76,7 @@ Savings are per scene, from the allocation tally, as 1x / 2x.
 | **Hero: packed float scene buffer.** R11F_G11F_B10F instead of RGBA16F, used only where the GPU reports 4x multisampling for that format. Otherwise it stays half float. | 30 / 67 MB | Within 1 level (mean shift −0.5 R/G, −0.9 B). No banding seen. |
 | **Hero: 8-bit output buffer.** It only holds display-ready colour. | 5 / 11 MB | Within 1 level |
 | **Single-channel masks.** The logo, etching and prize-face masks are R8 instead of RGBA8. The slab's emissive read uses `.r`. | 12.6 MB (hero) + 11.6 MB (prize wall) | Identical |
-| **Ice refraction at about one texel per CSS pixel.** Was the drawing buffer's size. Phones keep their old half. | 0 at 1x; about 60 MB per ice block at 2x | 1x identical; 2x as soft as 1x |
+| **Ice refraction at about one texel per CSS pixel.** Was the drawing buffer's size. Phones keep their old half. | 0 at 1x; about 60 MB per ice block at 2x | 1x identical. Above 1x it is as soft as 1x: 1.2x softer than before at 1.25x, 1.4x at 1.5x, 1.6x at 2x |
 | **Ice block: no canvas antialiasing at 1.5x and up.** The prize wall keeps it. | 22 MB per block at 2x | SSIM 0.9992; slight stair-steps on the silhouette when zoomed |
 | **Prize wall: shadow map 512², blur radius 2.** Was 1024², radius 4; the radius counts texels. | 6 MB | SSIM 0.99992 |
 | **Free the JavaScript copies.** Static canvases are emptied after upload, and the snow and terrain vertex arrays are dropped after upload. | About 48 MB of CPU memory | Identical |
@@ -128,11 +129,12 @@ Parked, the hero keeps 46 MB: the mesh, the brush mask, the textures and the env
    uncommitted Lenis, Hero, SiteHeader, `index.css`, `vite.config.ts`, `package.json` and
    README edits sitting in the main checkout. Those touch nothing in `src/three/`, but both
    sides edit `README.md`. Merge into `snow` now, or after those edits are committed?
-2. **Ice block on 2x screens.** It refracts at 1x sharpness and its edge is not multisampled
-   (`compare-ice-edge-2x-zoom3.jpg`), which saves about 80 MB per block. Keep both, or keep
-   either one at the old quality? Refraction would cost about 60 MB per block, the edge about
-   22 MB. Someone looking at a real Retina screen while it turns would settle the shimmer
-   question.
+2. **Ice block above 1x.** It now refracts at 1x sharpness on every screen above 1x:
+   125% and 150% Windows scaling as well as 2x. From 1.5x up its edge is also not
+   multisampled (`compare-ice-edge-2x-zoom3.jpg`). Together that saves about 80 MB per block
+   at 2x. Keep both, or restore either one? Refraction would cost about 60 MB per block back,
+   the edge about 22 MB. Someone watching a real Retina or 150% screen while the block turns
+   would settle the shimmer question.
 3. **Hero shadows.** The old comment said drifts and lettering "throw long, soft shadows",
    but the map was always empty. Do you want real shadows? They would need a shadow pass
    that sees the displaced snow (a custom depth material), and would cost 8–32 MB plus a

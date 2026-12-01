@@ -2672,10 +2672,11 @@ function createIce(
       height = nextHeight
       // The refraction buffer at about one texel per CSS pixel (half on
       // phones, as before). three reads rough ice from a mip picked by the
-      // buffer's size, so a sharper buffer on a 2x screen bought detail the
-      // ice blurs away anyway: sized to the CSS box, a 2x screen shows the
-      // ice as soft as a 1x screen does, in a third of the memory (about
-      // 60 MB less per block). At 1x nothing changes.
+      // buffer's size, so sizing it to the CSS box makes what shows through
+      // the ice exactly as soft at any pixel ratio as at 1x, where nothing
+      // changes. Above 1x that is a trade: about 1.2x softer than before at
+      // 1.25x, 1.4x at 1.5x and 1.6x at 2x, for a third of the memory
+      // (about 60 MB less per block on a 2x screen).
       renderer.transmissionResolutionScale = lowPower ? 0.5 : Math.min(1, 1 / dpr)
       renderer.setPixelRatio(dpr)
       renderer.setSize(width, height, false)
