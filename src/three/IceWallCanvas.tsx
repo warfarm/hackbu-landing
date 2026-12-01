@@ -56,6 +56,10 @@ export function IceWallCanvas({
     let disposed = false
     let booted = false
     let visible = false
+    /** Within a viewport of the screen: the wall keeps its drawing buffer. */
+    let near = false
+    /** Far off screen, buffer shrunk (`release`) until it comes near again. */
+    let parked = false
     let raf = 0
     let hovered: number | null = null
     let swap = 0
@@ -81,7 +85,8 @@ export function IceWallCanvas({
       handle?.layout(measure())
     }
 
-    const draw = () => handle?.render((performance.now() - started) / 1000) ?? false
+    const draw = () =>
+      parked ? false : (handle?.render((performance.now() - started) / 1000) ?? false)
     const frame = () => {
       raf = 0
       if (draw() && visible && !document.hidden) raf = requestAnimationFrame(frame)
@@ -99,6 +104,23 @@ export function IceWallCanvas({
     const pause = () => {
       cancelAnimationFrame(raf)
       raf = 0
+    }
+    // As in SnowCanvas: more than a viewport away, give back the drawing
+    // buffer and hide the canvas; redraw it at full size when it comes near.
+    const park = () => {
+      if (!handle || parked) return
+      parked = true
+      canvas.style.visibility = 'hidden'
+      handle.release()
+    }
+    const unpark = () => {
+      if (!parked) return
+      parked = false
+      resize()
+      draw()
+      canvas.style.visibility = ''
+      // A frame asked for while parked ended the loop: start it again.
+      wake()
     }
 
     const boot = async () => {
@@ -139,6 +161,8 @@ export function IceWallCanvas({
       // never gone before the 3D ice is there.
       swap = window.setTimeout(() => onReady(true), reducedMotion ? 0 : 520)
       wake()
+      // Scrolled far away while the chunk was on its way.
+      if (!near) park()
     }
 
     const intersection = new IntersectionObserver(
@@ -154,9 +178,20 @@ export function IceWallCanvas({
       { rootMargin: '300px 0px' },
     )
     intersection.observe(wrap)
+    const nearness = new IntersectionObserver(
+      (entries) => {
+        near = entries.at(-1)?.isIntersecting ?? false
+        if (near) unpark()
+        else park()
+      },
+      { rootMargin: '100% 0px' },
+    )
+    nearness.observe(wrap)
 
     // The buttons reflow with the window (and the panel beside them): follow.
     const resizeObserver = new ResizeObserver(() => {
+      // A parked wall is sized when it comes near again.
+      if (parked) return
       resize()
       draw()
     })
@@ -203,6 +238,8 @@ export function IceWallCanvas({
       chooseRef.current = null
       pause()
       intersection.disconnect()
+      nearness.disconnect()
+      canvas.style.visibility = ''
       resizeObserver.disconnect()
       canvas.removeEventListener('webglcontextlost', onContextLost)
       document.removeEventListener('visibilitychange', onVisibility)

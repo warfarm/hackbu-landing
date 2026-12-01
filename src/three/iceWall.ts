@@ -41,6 +41,7 @@ import {
   PerspectiveCamera,
   PlaneGeometry,
   PMREMGenerator,
+  RedFormat,
   RepeatWrapping,
   Scene,
   Vector2,
@@ -71,6 +72,11 @@ export type IceWallHandle = {
   setState: (chosen: number, hovered: number | null) => void
   /** Draw a frame; true while anything is still moving. */
   render: (seconds: number) => boolean
+  /**
+   * Shrink the drawing buffer to a few pixels, for a wall scrolled well out
+   * of view. The next `resize()` brings it back.
+   */
+  release: () => void
   dispose: () => void
 }
 
@@ -314,8 +320,11 @@ export function createIceWall(
   // read.
   const rim = new DirectionalLight(colour.cloud, 1.8)
   rim.castShadow = true
-  rim.shadow.mapSize.set(1024, 1024)
-  rim.shadow.radius = 4
+  // Soft and only ever one block's, so 512² is enough: a quarter of 1024²'s
+  // memory. The blur radius counts texels, so it halves with the map to keep
+  // the penumbra as wide as it was.
+  rim.shadow.mapSize.set(512, 512)
+  rim.shadow.radius = 2
   rim.shadow.bias = -0.0005
   rim.shadow.normalBias = 1
   scene.add(rim, rim.target)
@@ -343,6 +352,14 @@ export function createIceWall(
     etchFace(mask, brick, 0.6, 300)
     const etch = new CanvasTexture(mask)
     etch.colorSpace = NoColorSpace
+    // A white-on-black mask: one channel holds it, a quarter of RGBA's memory.
+    etch.format = RedFormat
+    // Once on the GPU the mask canvas is a second copy: empty it after each
+    // upload. `etchFace` sizes it again before every redraw.
+    etch.onUpdate = () => {
+      mask.width = 0
+      mask.height = 0
+    }
     etch.anisotropy = 8
     const uniforms = {
       uEtch: { value: etch },
@@ -672,6 +689,10 @@ export function createIceWall(
       })
       renderer.render(scene, camera)
       return moving || animate
+    },
+    release() {
+      renderer.setPixelRatio(1)
+      renderer.setSize(4, 4, false)
     },
     dispose() {
       for (const item of bin) item.dispose()

@@ -30,7 +30,6 @@ import {
   NoColorSpace,
   NoToneMapping,
   Object3D,
-  PCFShadowMap,
   PerspectiveCamera,
   Plane,
   PlaneGeometry,
@@ -39,6 +38,10 @@ import {
   Quaternion,
   Raycaster,
   RedFormat,
+  RGBAFormat,
+  RGBFormat,
+  UnsignedByteType,
+  UnsignedInt101111Type,
   RepeatWrapping,
   Scene,
   ShaderMaterial,
@@ -151,6 +154,12 @@ export type SnowSceneHandle = {
    * on the next frame drawn.
    */
   setEtching: (etching: SnowEtching) => void
+  /**
+   * Shrink every buffer sized to the canvas (the drawing buffer, the
+   * post-processing chain, the ice's refraction buffer) to a few pixels, for
+   * a scene scrolled well out of view. The next `resize()` brings them back.
+   */
+  release: () => void
   /**
    * Hero only: end the current stroke, so the next brush starts a new one
    * instead of joining to the last point with a straight trench. For when
@@ -492,6 +501,47 @@ function buildSnowfall(
   // The shader moves every vertex, so the static bounding sphere is a lie.
   points.frustumCulled = false
   return { points, material, geometry }
+}
+
+/** The drawing size, in pixels, of a scene parked out of view (`release`). */
+const PARKED_SIZE = 4
+
+/**
+ * Whether the GPU can render, 4x multisampled, to packed 11/11/10-bit float
+ * (R11F_G11F_B10F). Most can; asking first keeps the rest on half float.
+ */
+function canMultisamplePackedFloat(renderer: WebGLRenderer): boolean {
+  if (!renderer.extensions.has('EXT_color_buffer_float')) return false
+  const gl = renderer.getContext() as WebGL2RenderingContext
+  const counts: unknown = gl.getInternalformatParameter(gl.RENDERBUFFER, gl.R11F_G11F_B10F, gl.SAMPLES)
+  return counts instanceof Int32Array && counts.some((n) => n >= 4)
+}
+
+/**
+ * Once a canvas texture is on the GPU its canvas is a second copy of the same
+ * pixels: empty it after every upload (a 0×0 canvas holds none). Anything
+ * that redraws the canvas sizes it again first, then flags another upload.
+ */
+function emptyAfterUpload(texture: CanvasTexture) {
+  texture.onUpdate = () => {
+    const canvas = texture.image as HTMLCanvasElement
+    canvas.width = 0
+    canvas.height = 0
+  }
+}
+
+/**
+ * Drop a geometry's JavaScript copies of its vertices once they are on the
+ * GPU. Only for geometry nothing reads again: no raycasting, bounds already
+ * computed (or culling off), and never edited after it is built.
+ */
+function freeAfterUpload(geometry: BufferGeometry) {
+  for (const attribute of [...Object.values(geometry.attributes), geometry.index]) {
+    if (!(attribute instanceof BufferAttribute)) continue
+    attribute.onUpload(() => {
+      ;(attribute as unknown as { array: null }).array = null
+    })
+  }
 }
 
 /* -------------------------------------------------------------------------- */
@@ -970,6 +1020,8 @@ function buildLogoTexture(bin: Disposable[]): {
   const context = canvas.getContext('2d')
   const texture = new CanvasTexture(canvas)
   texture.colorSpace = NoColorSpace
+  // A white-on-black mask: one channel holds it, a quarter of RGBA's memory.
+  texture.format = RedFormat
   texture.anisotropy = 8
   bin.push(texture)
   if (!context) return { texture, ready: Promise.resolve() }
@@ -1008,6 +1060,7 @@ function buildLogoTexture(bin: Disposable[]): {
       )
     }
     texture.needsUpdate = true
+    emptyAfterUpload(texture)
   })
   return { texture, ready }
 }
@@ -1032,6 +1085,8 @@ function buildEtching(bin: Disposable[]): {
   const context = canvas.getContext('2d')
   const texture = new CanvasTexture(canvas)
   texture.colorSpace = NoColorSpace
+  // White on black, like the logo: one channel.
+  texture.format = RedFormat
   texture.anisotropy = 8
   bin.push(texture)
   const family = '"IBM Plex Mono", ui-monospace, monospace'
@@ -1047,12 +1102,16 @@ function buildEtching(bin: Disposable[]): {
   // Texel rows: the heading's baseline; then, under the logo, a rule, the
   // labels' baseline, the values' baseline and a rule.
   const ROWS = { heading: 120, top: 556, label: 626, value: 702, bottom: 738 } as const
+  emptyAfterUpload(texture)
 
   return {
     texture,
     ready,
     set({ heading, facts: lines }) {
       if (!context) return
+      // Emptied after the last upload: size it again (which also clears it).
+      canvas.width = BED_CANVAS.width
+      canvas.height = BED_CANVAS.height
       context.fillStyle = '#000'
       context.fillRect(0, 0, canvas.width, canvas.height)
       if (heading) {
@@ -1197,6 +1256,7 @@ function buildIceFace(colours: { base: Color; deep: Color; pale: Color }, bin: D
     context.fillStyle = css(colours.pale, 0.05 + random() * 0.12)
     context.fillRect(x, y, 1 + random() * 1.5, 1 + random() * 1.5)
   }
+  emptyAfterUpload(texture)
   return texture
 }
 
@@ -1638,10 +1698,9 @@ function buildSnowCover(
   snowShading(material, shading, tint)
   const mesh = new Mesh(geometry, material)
   mesh.position.y = 0.02
-  // Its shadow pass would see the flat sheet, not the displaced one.
-  mesh.castShadow = false
-  mesh.receiveShadow = true
   mesh.frustumCulled = false
+  // Shaped on the GPU every frame; its vertices are never read back here.
+  freeAfterUpload(geometry)
   bin.push(geometry, material)
   return mesh
 }
@@ -1716,14 +1775,15 @@ function buildLogoSlab(
       )
       .replace(
         '#include <emissivemap_fragment>',
-        `#include <emissivemap_fragment>
+        // The logo mask has one channel (red), so the stock chunk's .rgb read
+        // would glow red: read it as a grey instead.
+        `totalEmissiveRadiance *= texture2D(emissiveMap, vEmissiveMapUv).r;
         totalEmissiveRadiance += uEtchGlow * texture2D(uEtch, vEmissiveMapUv).r;`,
       )
   }
   material.customProgramCacheKey = () => 'hero-logo-slab'
   const mesh = new Mesh(geometry, material)
   mesh.position.y = 0.004
-  mesh.receiveShadow = true
   bin.push(geometry, material)
   return mesh
 }
@@ -2056,8 +2116,9 @@ function createHero(
   { animate, lowPower }: SnowSceneOptions,
 ): SnowSceneHandle {
   const bin: Disposable[] = []
-  renderer.shadowMap.enabled = true
-  renderer.shadowMap.type = PCFShadowMap
+  // No shadow map: nothing in this scene can cast one (the snow's relief is
+  // made in its vertex shader, which a shadow pass would not see), so a map
+  // would only ever hold an empty 2048² depth image, 32 MB of it.
   renderer.toneMapping = ACESFilmicToneMapping
   renderer.toneMappingExposure = 0.82
 
@@ -2106,21 +2167,9 @@ function createHero(
     colour.haze.clone().lerp(colour.ink, 0.3),
     0.6,
   )
-  // Low and from behind the slab, so drifts and lettering throw long, soft
-  // shadows toward the camera and every ridge gets a lit rim.
+  // Low and from behind the slab, so every ridge gets a lit rim.
   const sun = new DirectionalLight(colour.cloud.clone().lerp(colour.horizon, 0.15), 3.1)
   sun.position.copy(sunDirection).multiplyScalar(40)
-  sun.castShadow = true
-  sun.shadow.camera.left = -12
-  sun.shadow.camera.right = 12
-  sun.shadow.camera.top = 9
-  sun.shadow.camera.bottom = -9
-  sun.shadow.camera.near = 5
-  sun.shadow.camera.far = 90
-  sun.shadow.mapSize.set(lowPower ? 1024 : 2048, lowPower ? 1024 : 2048)
-  sun.shadow.bias = -0.0005
-  sun.shadow.normalBias = 0.03
-  sun.shadow.radius = 2
   scene.add(skyLight, sun)
 
   const shading: SnowShading = {
@@ -2144,8 +2193,9 @@ function createHero(
   })
   snowShading(groundMaterial, shading, coolShade)
   groundMaterial.customProgramCacheKey = () => 'hero-ground'
+  // Bounds are computed as it is built, and nothing raycasts it.
+  freeAfterUpload(groundGeometry)
   const ground = new Mesh(groundGeometry, groundMaterial)
-  ground.receiveShadow = true
   scene.add(ground)
   bin.push(grain, groundGeometry, groundMaterial)
 
@@ -2229,8 +2279,31 @@ function createHero(
   }
 
   /* ---- Output: bloom keys on values above 1, then the film finish ---- */
-  const target = new WebGLRenderTarget(4, 4, { type: HalfFloatType, samples: 4 })
+  // The scene buffer holds light above 1 for the bloom, so it is float; it
+  // needs no alpha (the sky dome covers every pixel), so where the GPU can
+  // multisample it, packed 11/11/10-bit float holds it in half the memory of
+  // RGBA half float, a difference under one level in the finished frame.
+  const target = new WebGLRenderTarget(
+    4,
+    4,
+    canMultisamplePackedFloat(renderer)
+      ? { type: UnsignedInt101111Type, format: RGBFormat, samples: 4 }
+      : { type: HalfFloatType, samples: 4 },
+  )
   const composer = new EffectComposer(renderer, target)
+  // The composer keeps two buffers, one a copy of the other. The scene pass
+  // draws into its read buffer and the bloom blends back into it; the output
+  // pass then writes into the write buffer, which only ever takes full-screen
+  // passes, so multisampling and depth there would be pure memory (about
+  // 130 MB at 1.5x on a 1440-wide window). The output and finish passes swap
+  // the pair twice a frame, so the roles never change; a new pass that swaps
+  // must keep that count even, or the scene would land in this buffer.
+  composer.writeBuffer.samples = 0
+  composer.writeBuffer.depthBuffer = false
+  // What the output pass writes is display-ready colour, 0 to 1, for the
+  // finish pass to grain and hand to the canvas: 8 bits a channel hold it.
+  composer.writeBuffer.texture.type = UnsignedByteType
+  composer.writeBuffer.texture.format = RGBAFormat
   composer.addPass(new RenderPass(scene, camera))
   const bloom = new UnrealBloomPass(new Vector2(256, 256), 0.42, 0.55, 1)
   composer.addPass(bloom)
@@ -2245,9 +2318,9 @@ function createHero(
    * ground that clears over about a second, while the camera settles from
    * high above onto its scroll pose over about three. Time-driven, once per
    * page view; skipped entirely when the scene does not animate (reduced
-   * motion), which starts at rest. The wash lives in the finish pass, so the
-   * tiers that skip post-processing (phones, an overloaded GPU) get the
-   * camera's settle without it; the canvas's own fade-in covers them. (The
+   * motion), which starts at rest. The wash lives in the finish pass, so
+   * phones, which skip post-processing, get the camera's settle without it;
+   * the canvas's own fade-in covers them. (The
    * finish pass runs after the output pass, in display colours, hence the
    * conversion.)
    */
@@ -2255,7 +2328,12 @@ function createHero(
   const washColour = finish.uniforms.uWashColour?.value
   if (washColour instanceof Color) washColour.copy(colour.frost).convertLinearToSRGB()
 
-  /** 0 full quality, 1 no post, 2 no post and 1x. Falls under sustained load. */
+  /**
+   * 0 full quality, 1 no bloom, 2 no bloom and 1x. Falls under sustained load.
+   * A desktop that falls behind still draws through the composer: its scene
+   * buffer is the only multisampled one (the canvas is not). Phones start at
+   * 1 and draw straight to their multisampled canvas, with no post at all.
+   */
   let tier = lowPower ? 1 : 0
   let width = 1
   let height = 1
@@ -2392,14 +2470,25 @@ function createHero(
       }
     }
 
-    if (tier === 0) composer.render()
-    else renderer.render(scene, camera)
+    if (lowPower) {
+      renderer.render(scene, camera)
+    } else {
+      bloom.enabled = tier === 0
+      composer.render()
+    }
   }
 
   return {
     ready: Promise.all([logo.ready, etching.ready]).then(() => undefined),
     setEtching: etching.set,
     lift: reveal.lift,
+    release() {
+      // The bloom chain and both composer buffers follow the composer's size.
+      renderer.setPixelRatio(1)
+      renderer.setSize(PARKED_SIZE, PARKED_SIZE, false)
+      composer.setPixelRatio(1)
+      composer.setSize(PARKED_SIZE, PARKED_SIZE)
+    },
     resize(nextWidth, nextHeight, dpr) {
       width = nextWidth
       height = nextHeight
@@ -2414,7 +2503,6 @@ function createHero(
     dispose() {
       for (const item of bin) item.dispose()
       composer.dispose()
-      sun.shadow.dispose()
       renderer.dispose()
     },
   }
@@ -2427,7 +2515,6 @@ function createIce(
   { animate, lowPower }: SnowSceneOptions,
 ): SnowSceneHandle {
   const bin: Disposable[] = []
-  renderer.transmissionResolutionScale = lowPower ? 0.5 : 1
 
   const scene = new Scene()
   const camera = new PerspectiveCamera(30, 1, 0.5, 60)
@@ -2583,6 +2670,13 @@ function createIce(
     resize(nextWidth, nextHeight, dpr) {
       width = nextWidth
       height = nextHeight
+      // The refraction buffer at about one texel per CSS pixel (half on
+      // phones, as before). three reads rough ice from a mip picked by the
+      // buffer's size, so a sharper buffer on a 2x screen bought detail the
+      // ice blurs away anyway: sized to the CSS box, a 2x screen shows the
+      // ice as soft as a 1x screen does, in a third of the memory (about
+      // 60 MB less per block). At 1x nothing changes.
+      renderer.transmissionResolutionScale = lowPower ? 0.5 : Math.min(1, 1 / dpr)
       renderer.setPixelRatio(dpr)
       renderer.setSize(width, height, false)
       camera.aspect = width / height
@@ -2594,6 +2688,14 @@ function createIce(
     setBand() {},
     setEtching() {},
     lift() {},
+    release() {
+      renderer.setPixelRatio(1)
+      renderer.setSize(PARKED_SIZE, PARKED_SIZE, false)
+      // The refraction buffer takes the drawing buffer's size only when a
+      // frame is drawn, so draw one at the parked size. (A few pixels, not
+      // one: the buffer is scaled down from it, and must not reach zero.)
+      renderer.render(scene, camera)
+    },
     render(seconds, progress, pointerX, pointerY) {
       const time = animate ? seconds : 0
       const travel = progress - 0.5

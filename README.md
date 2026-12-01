@@ -66,6 +66,20 @@ free: on the landing page and on Hackathons a scene is in the first viewport, so
 is fetched straight after load. Without WebGL2 the hero is its CSS sky and the section
 scenes are removed from the layout.
 
+The scenes' real cost is GPU memory, and it is budgeted. On the landing page at 1440×900,
+the scenes' own buffers come to about 125 MB at 1x and 220 MB at 2x while the hero is on
+screen, and about 60 MB once it has scrolled away (`research/memory-reduction/REPORT.md`
+has the method, the before and after, and what was tried and dropped). A scene more than a
+viewport from the screen shrinks every buffer sized to its canvas to a few pixels and hides
+its canvas until it comes back (`park` in `SnowCanvas.tsx` and `IceWallCanvas.tsx`). On
+desktop the hero's scene buffer is its only multisampled one, in packed 11/11/10-bit float
+where the GPU can do that. The composer's second buffer is 8-bit with no depth, and the
+canvas is not multisampled; phones skip post-processing and keep a multisampled canvas.
+There is no shadow map, since nothing in the hero casts one. The ice blocks refract at about
+one texel per CSS pixel and skip canvas antialiasing at 1.5x and up. The logo, etching and
+prize-face masks are one-channel textures. Their canvases, like the snow's vertex arrays,
+are emptied once they are on the GPU.
+
 (Until 2026-11 the hero was an aerial photograph of the campus, and the two sections
 carried campus photographs too. Those four, their delivered originals (`hackbuimage/`)
 and an unused cartoon of the campus clock tower (`public/artwork/landmarks/`) are deleted;

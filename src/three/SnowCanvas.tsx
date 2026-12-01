@@ -33,6 +33,11 @@ import type { SnowEtching, SnowSceneHandle, SnowVariant } from './snowScene'
  *     (no falling snow, no sway, camera at rest) and redrawn on resize;
  *   - the canvas fades in once its first frame exists, opacity only.
  *
+ * Memory: a scene more than a viewport away shrinks every buffer sized to its
+ * canvas to a few pixels and is hidden (`park`); it is redrawn at full size
+ * when it comes back within a viewport. A page holds full-size buffers only
+ * for the scenes near the screen.
+ *
  * No hardware WebGL2 (a software renderer is refused on purpose), a palette
  * that cannot be read, a scene chunk that fails to download, or a context
  * lost mid-session: nothing is drawn and nothing throws. The box is then
@@ -146,6 +151,10 @@ export function SnowCanvas({
     let disposed = false
     let booted = false
     let visible = false
+    /** Within a viewport of the screen: the scene keeps its buffers. */
+    let near = false
+    /** Far off screen, buffers shrunk (`release`) until it comes near again. */
+    let parked = false
     let raf = 0
     let pointerX = 0
     let pointerY = 0
@@ -178,6 +187,7 @@ export function SnowCanvas({
     let brushed = false
     let drawnAt = { top: 0, left: 0 }
     const draw = (now: number) => {
+      if (parked) return
       const brush = brushAt()
       brushed = brush !== null
       const box = wrap.getBoundingClientRect()
@@ -223,12 +233,46 @@ export function SnowCanvas({
       brushed = false
     }
 
+    /**
+     * A scene scrolled more than a viewport away gives back the memory sized
+     * to its canvas (the hero's is hundreds of MB on a large screen) and is
+     * hidden, so the few-pixel buffer is never seen stretched. It is redrawn
+     * at full size, and shown, as soon as it comes within a viewport again:
+     * scrolling never reaches it parked, and a jump straight to it (an anchor
+     * link) shows what is behind the box for a frame, not a smear.
+     */
+    const park = () => {
+      if (!handle || parked) return
+      parked = true
+      canvas.style.visibility = 'hidden'
+      handle.release()
+    }
+    const unpark = () => {
+      if (!parked) return
+      parked = false
+      resize()
+      draw(performance.now())
+      canvas.style.visibility = ''
+    }
+
     const boot = async () => {
       if (booted) return
       booted = true
+      // Small screens get a coarser snow mesh and no post-processing.
+      const lowPower = window.innerWidth < 640
       const context = canvas.getContext('webgl2', {
         alpha: true,
-        antialias: true,
+        // The hero's post-processing draws the scene into its own
+        // multisampled buffer, so a multisampled canvas under it would only
+        // hold memory (about 80 MB at 1.5x on a 1440-wide window). Phones
+        // skip post-processing and draw straight to the canvas: they keep it.
+        // (A desktop GPU that falls behind drops the post-processing too, and
+        // then draws without antialiasing: a cost it is already shedding.)
+        // A section's block of ice is soft-edged and feathered into the page:
+        // at 1.5x and up its pixels are small enough to go without, which
+        // saves about 20 MB on a 2x screen. Fixed when the context is made: a
+        // page that later moves to a 1x screen (or zooms out) keeps it off.
+        antialias: variant === 'hero' ? lowPower : (window.devicePixelRatio || 1) < 1.5,
         powerPreference: 'default',
         // A software renderer does give a WebGL2 context, and then draws
         // this scene at 4–14 fps on the main thread, dragging the whole
@@ -244,9 +288,7 @@ export function SnowCanvas({
         if (disposed) return
         const created = createSnowScene(canvas, context, variant, palette, {
           animate: !reducedMotion && !atRest,
-          // Small screens get a coarser snow mesh, no post-processing and a
-          // smaller shadow map.
-          lowPower: window.innerWidth < 640,
+          lowPower,
         })
         await created.ready
         if (disposed) {
@@ -269,6 +311,8 @@ export function SnowCanvas({
       draw(performance.now())
       setReady(true)
       play()
+      // Scrolled far away while the chunk was on its way.
+      if (!near) park()
       // The scene timed its intro from the frame just drawn.
       if (!reducedMotion && !atRest) {
         onIntroRef.current?.('start')
@@ -297,8 +341,19 @@ export function SnowCanvas({
       rootMargin: '300px 0px',
     })
     intersection.observe(wrap)
+    const nearness = new IntersectionObserver(
+      (entries) => {
+        near = entries.at(-1)?.isIntersecting ?? false
+        if (near) unpark()
+        else park()
+      },
+      { rootMargin: '100% 0px' },
+    )
+    nearness.observe(wrap)
 
     const resizeObserver = new ResizeObserver(() => {
+      // A parked scene is sized when it comes near again.
+      if (parked) return
       resize()
       // Always redraw: resizing reassigns the canvas's width and height, which
       // clears it, and this callback runs after the frame's rAF — so without
@@ -312,8 +367,8 @@ export function SnowCanvas({
     if (cover) resizeObserver.observe(cover)
 
     // A lost context (GPU reset, sleep, a phone evicting the tab) is not
-    // worth restoring for décor: the shadow map and every buffer would have
-    // to be rebuilt. Fall back to the empty box instead of a broken scene.
+    // worth restoring for décor: every texture and buffer would have to be
+    // rebuilt. Fall back to the empty box instead of a broken scene.
     const onContextLost = () => {
       pause()
       window.clearTimeout(introTimer)
@@ -378,6 +433,8 @@ export function SnowCanvas({
       window.clearTimeout(introTimer)
       pause()
       intersection.disconnect()
+      nearness.disconnect()
+      canvas.style.visibility = ''
       resizeObserver.disconnect()
       document.removeEventListener('visibilitychange', onVisibility)
       canvas.removeEventListener('webglcontextlost', onContextLost)
