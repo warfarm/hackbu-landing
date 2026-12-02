@@ -123,35 +123,43 @@ Parked, the hero keeps 46 MB: the mesh, the brush mask, the textures and the env
   frame. On the prize wall, that frame shows the bare buttons without their ice.
 - **Production.** Nothing was deployed.
 
-## Questions for you
+## Decisions (2026-12-01)
 
-1. **Merge target.** This branch starts from `snow`'s last commit. It does not include the
-   uncommitted Lenis, Hero, SiteHeader, `index.css`, `vite.config.ts`, `package.json` and
-   README edits sitting in the main checkout. Those touch nothing in `src/three/`, but both
-   sides edit `README.md`. Merge into `snow` now, or after those edits are committed?
+- **Hero shadows:** stay removed.
+- **Mac and iPad:** to be tried later. The branch is pushed as it is, without a check on
+  Apple hardware.
+- **Background frame on jumps:** showing what is behind the box for a frame on an instant
+  jump is fine.
+- **Measuring harness:** kept as a check. It is `.claude/skills/verify/scripts/memory.mjs`,
+  step 5 of the verify skill. It runs the scenarios above, fails a scene over its memory
+  budget or a parked scene that does not come back identical, and with `--compare` scores
+  the frames against an earlier run.
+- **Prize wall:** its ice blocks will probably be replaced. Its savings here are small,
+  about 18 MB (the shadow map and the masks). When it changes, update the check's expected
+  scenes (`EXPECTED` in `memory.mjs`).
+- **About page `srcset`:** the extra image files do not add memory. A browser downloads and
+  decodes only the one file `srcset` picks for its screen; the rest sit unused on the server.
+  A 1x screen would pick the smaller file and decode about 50 MB less on /about, while a 2x
+  screen picks the same files as today. The cost is repository and deploy size. Whether to
+  do it is still open.
+
+## Still open
+
+1. **Merge target.** The branch is pushed but not merged. It starts from `snow`'s last
+   commit and does not include the uncommitted Lenis, Hero, SiteHeader, `index.css`,
+   `vite.config.ts`, `package.json` and README edits sitting in the main checkout. Those
+   touch nothing in `src/three/`, but both sides edit `README.md`. Merge into `snow` now, or
+   after those edits are committed?
 2. **Ice block above 1x.** It now refracts at 1x sharpness on every screen above 1x:
    125% and 150% Windows scaling as well as 2x. From 1.5x up its edge is also not
    multisampled (`compare-ice-edge-2x-zoom3.jpg`). Together that saves about 80 MB per block
    at 2x. Keep both, or restore either one? Refraction would cost about 60 MB per block back,
    the edge about 22 MB. Someone watching a real Retina or 150% screen while the block turns
    would settle the shimmer question.
-3. **Hero shadows.** The old comment said drifts and lettering "throw long, soft shadows",
-   but the map was always empty. Do you want real shadows? They would need a shadow pass
-   that sees the displaced snow (a custom depth material), and would cost 8–32 MB plus a
-   pass per frame.
-4. **Packed scene buffer on Apple hardware.** Ship it behind the capability check as is,
-   or have someone open the site on an iPad or Mac Safari first?
-5. **One-frame gap on instant jumps.** Acceptable as it is? The alternative is a wider
-   parking margin, which keeps more memory.
-6. **Any of the rejected trade-offs?** The biggest is the hero at 1.25x on 2x screens:
+3. **Any of the rejected trade-offs?** The biggest is the hero at 1.25x on 2x screens:
    −74 MB, visibly softer. Next is 2x MSAA on top of the packed buffer: roughly −20 / −46 MB,
    with rougher edges.
-7. **Remaining hero memory.** Smaller cuts are left: 16-bit indices would need a coarser or
+4. **Remaining hero memory.** Smaller cuts are left: 16-bit indices would need a coarser or
    split snow mesh, and a half-float brush mask would save 6 MB. Worth pursuing?
-8. **About page `srcset`.** Should `npm run images` generate 1x variants of the about and
-   organizer photos, with `srcset` and `sizes` added? That is about 50 MB of GPU memory and
-   75 MB in total on /about at 1x, for roughly 60 more image files.
-9. **Keep the measuring harness?** The per-canvas allocation tally, the Windows memory
-   counters and the frame scoring live only in this session's scratchpad. They could become
-   a script beside the verify skill, so scene changes get a memory and looks check. oxlint
-   lints `.claude/`, so it would have to pass lint.
+5. **About page `srcset`.** Should `npm run images` generate 1x variants of the about and
+   organizer photos, with `srcset` and `sizes` added (see Decisions)?
